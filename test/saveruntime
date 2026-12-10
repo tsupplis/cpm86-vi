@@ -7,7 +7,9 @@ cp "$root/save.c" "$root/save.h" "$root/oscpm.asm" "$root/oscpm.h" "$work/"
 cp "$root/test/saveprb.c" "$work/saveprb.c"
 cd "$work"
 aztec43_acc -c -o oscpm.o oscpm.asm
-for target in c d11 c86; do
+targets="c d11 c86"
+if [ -n "${VI_CPM86_ONLY:-}" ]; then targets=c86; fi
+for target in $targets; do
     case $target in
         c) output=save.exe; target_flag=-target=dos2; extra=;;
         d11) output=save.com; target_flag=-target=dos1; extra=;;

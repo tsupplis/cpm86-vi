@@ -19,7 +19,7 @@ def run_probe(root, name, image, config, exitprog, program, video, ram=None, tim
     text = config.read_text()
     text = re.sub(r'^path = .*', f'path = "{config.parent}/rom"', text, count=1)
     text = text.replace('file    = "rom/', f'file    = "{config.parent}/rom/')
-    text = re.sub(r'file\s*=\s*"(?:pcdos_full|dosplus|cdos41)\.img"',
+    text = re.sub(rf'file\s*=\s*"ref/{re.escape(image.name)}"',
                   'file = "boot.img"', text)
     text = re.sub(r'disk \{[^{}]*file\s*=\s*"cpmtest.img"[^{}]*\}', '', text)
     text = text.replace('driver = "sdl"', 'driver = "null"')
@@ -38,7 +38,7 @@ def run_probe(root, name, image, config, exitprog, program, video, ram=None, tim
     program_disk = 'boot.img'
     command = b'DISPLAY'
     if ram is None:
-        shutil.copyfile(ROOT / 'dosbase.img', work / 'probe.img')
+        run(['mformat', '-C', '-i', 'probe.img', '-t', '40', '-h', '2', '-s', '8', '::'], work)
         text += '\ndisk { drive = 1 type = "auto" file = "probe.img" }\n'
         program_disk = 'probe.img'
         command = b'B:DISPLAY'
@@ -53,8 +53,8 @@ def run_probe(root, name, image, config, exitprog, program, video, ram=None, tim
              '::' + destination], work)
     cpm = config.stem == 'cdos41'
     if cpm:
-        twist = str(ROOT.parent / 'ref/scripts/cpm86twist')
-        shutil.copyfile(ROOT.parent / 'ref/diskdefs', work / 'diskdefs')
+        twist = str(ROOT / 'tools/pack_floppy_order.py')
+        shutil.copyfile(ROOT / 'diskdefs', work / 'diskdefs')
         run([twist, 'untwist', 'boot.img', 'logical.img'], work)
         (work / 'startup.0').write_bytes(b'SUBMIT CHECK\r\n\x1a')
         (work / 'CHECK.SUB').write_bytes(command + b'\r\nPCEEXIT\r\n\x1a')
@@ -112,8 +112,7 @@ def check(root, name, image, config, exitprog, program, video, ram=None, timing=
 
 def main():
     timing = '--compat-only' not in sys.argv[1:]
-    dos = Path(os.environ.get(
-        'DOS11_SOURCE', Path.home() / 'Projects/DOS/pcdos11-hacking'))
+    dos = ROOT
     with tempfile.TemporaryDirectory(prefix='vi-display-') as directory:
         work = Path(directory)
         build(work, ('vid1bios.com', 'vid1bios.exe', 'vicpbios.cmd', 'vid2bios.exe'),
@@ -122,15 +121,15 @@ def main():
         for extension, ram in (('com', 128), ('exe', 256)):
             for video in ('cga', 'mda'):
                 results.append(check(
-                    work, f'dos11-{extension}-{video}', dos / 'pcdos_base.img',
-                    dos / 'pcdos.cfg', dos / 'pce/pceexit.com',
+                    work, f'dos11-{extension}-{video}', dos / 'ref/pcdos-1.1.img',
+                    dos / 'pcdos.cfg', dos / 'ref/pceexit.com',
                     'vid1bios.' + extension, video, ram, timing))
-        exitcmd = ROOT.parent / 'cpm86-hacking/pce/pceexit.cmd'
+        exitcmd = ROOT / 'ref/pceexit.cmd'
         for program in ('vicpbios.cmd', 'vid2bios.exe'):
             results.append(check(
-                work, 'dosplus-' + program, ROOT / 'dosplus.img',
+                work, 'dosplus-' + program, ROOT / 'ref/dosplus-1.2.img',
                 ROOT / 'dosplus.cfg', exitcmd, program, 'cga', timing=timing))
-        check(work, 'cdos41', ROOT / 'cdos41.img', ROOT / 'cdos41.cfg',
+        check(work, 'cdos41', ROOT / 'ref/cdos-4.1.img', ROOT / 'cdos41.cfg',
               exitcmd, 'vicpbios.cmd', 'vga', timing=False)
         if timing:
             assert any(after + 2 < before for _, before, after in results), (

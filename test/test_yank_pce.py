@@ -15,26 +15,25 @@ def run(*args, **kwargs):
 
 
 def main():
-    dos = Path(os.environ.get(
-        'DOS11_SOURCE', Path.home() / 'Projects/DOS/pcdos11-hacking'))
-    exitcmd = ROOT.parent / 'cpm86-hacking/pce/pceexit.cmd'
+    dos = ROOT
+    exitcmd = ROOT / 'ref/pceexit.cmd'
     with tempfile.TemporaryDirectory(prefix='viyankpce.') as directory:
         work = Path(directory)
         env = os.environ.copy()
         env['YANK_TEST_OUTPUT'] = str(work / 'programs')
         run('python3', str(ROOT / 'test/test_yank_runtime.py'), env=env)
         for target, image, config, program, exitprog in (
-            ('dos11', dos / 'pcdos_base.img', dos / 'pcdos.cfg',
-             'yank11.exe', dos / 'pce/pceexit.com'),
-            ('dos11com', dos / 'pcdos_base.img', dos / 'pcdos.cfg',
-             'yank11.com', dos / 'pce/pceexit.com'),
-            ('dosplus', ROOT / 'dosplus.img', ROOT / 'dosplus.cfg',
+            ('dos11', dos / 'ref/pcdos-1.1.img', dos / 'pcdos.cfg',
+             'yank11.exe', dos / 'ref/pceexit.com'),
+            ('dos11com', dos / 'ref/pcdos-1.1.img', dos / 'pcdos.cfg',
+             'yank11.com', dos / 'ref/pceexit.com'),
+            ('dosplus', ROOT / 'ref/dosplus-1.2.img', ROOT / 'dosplus.cfg',
              'yank.cmd', exitcmd),
-            ('dosplus2', ROOT / 'dosplus.img', ROOT / 'dosplus.cfg',
+            ('dosplus2', ROOT / 'ref/dosplus-1.2.img', ROOT / 'dosplus.cfg',
              'yank.exe', exitcmd),
-            ('ccpm31', ROOT / 'ccpm86.img', ROOT / 'ccpm86.cfg',
+            ('ccpm31', ROOT / 'ref/ccpm86-3.1.img', ROOT / 'ccpm86.cfg',
              'yank.cmd', exitcmd),
-            ('cdos41', ROOT / 'cdos41.img', ROOT / 'cdos41.cfg',
+            ('cdos41', ROOT / 'ref/cdos-4.1.img', ROOT / 'cdos41.cfg',
              'yank.cmd', exitcmd),
         ):
             dest = work / target
@@ -48,7 +47,7 @@ def main():
             text = re.sub(r'^path = .*', f'path = "{config.parent}/rom"',
                           text, count=1)
             text = re.sub(
-                r'file\s*=\s*"(?:pcdos_full|cpm86|dosplus|ccpm86|cdos41)\.img"',
+                rf'file\s*=\s*"ref/{re.escape(image.name)}"',
                 'file = "boot.img"', text)
             text = text.replace('file    = "rom/',
                                 f'file    = "{config.parent}/rom/')
@@ -61,9 +60,8 @@ def main():
             boot = str(dest / 'boot.img')
             cpm = target in ('ccpm31', 'cdos41')
             if cpm:
-                ref = ROOT.parent / 'ref'
-                twist = str(ref / 'scripts/cpm86twist')
-                shutil.copyfile(ref / 'diskdefs', dest / 'diskdefs')
+                twist = str(ROOT / 'tools/pack_floppy_order.py')
+                shutil.copyfile(ROOT / 'diskdefs', dest / 'diskdefs')
                 run(twist, 'untwist', boot, str(dest / 'logical.img'))
                 if target == 'cdos41':
                     run('cpmrm', '-f', 'cpm86-320', 'logical.img',

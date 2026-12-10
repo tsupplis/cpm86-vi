@@ -10,26 +10,26 @@ ROOT=Path(__file__).resolve().parents[1]
 def run(*args, **kwargs):
     return subprocess.run(args,check=True,**kwargs)
 def main():
-    dos=Path(os.environ.get('DOS11_SOURCE',Path.home()/'Projects/DOS/pcdos11-hacking'))
+    dos=ROOT
     with tempfile.TemporaryDirectory(prefix='visavepce.') as directory:
         work=Path(directory); env=os.environ.copy();env['SAVE_TEST_OUTPUT']=str(work/'programs')
         run('sh',str(ROOT/'test/saveruntime'),env=env)
         for target,source,cfg,program,exitprog in (
-            ('dos11',dos/'pcdos_base.img',dos/'pcdos.cfg','save.com',dos/'pce/pceexit.com'),
-            ('dosplus',ROOT/'dosplus.img',ROOT/'dosplus.cfg','save.cmd',ROOT.parent/'cpm86-hacking/pce/pceexit.cmd'),
-            ('ccpm31',ROOT/'ccpm86.img',ROOT/'ccpm86.cfg','save.cmd',ROOT.parent/'cpm86-hacking/pce/pceexit.cmd'),
-            ('cdos41',ROOT/'cdos41.img',ROOT/'cdos41.cfg','save.cmd',ROOT.parent/'cpm86-hacking/pce/pceexit.cmd')):
+            ('dos11',dos / 'ref/pcdos-1.1.img',dos/'pcdos.cfg','save.com',dos/'ref/pceexit.com'),
+            ('dosplus',ROOT / 'ref/dosplus-1.2.img',ROOT/'dosplus.cfg','save.cmd',ROOT / 'ref/pceexit.cmd'),
+            ('ccpm31',ROOT / 'ref/ccpm86-3.1.img',ROOT/'ccpm86.cfg','save.cmd',ROOT / 'ref/pceexit.cmd'),
+            ('cdos41',ROOT / 'ref/cdos-4.1.img',ROOT/'cdos41.cfg','save.cmd',ROOT / 'ref/pceexit.cmd')):
             dest=work/target;dest.mkdir();shutil.copyfile(source,dest/'boot.img')
             text=cfg.read_text()
             if target=='cdos41':
                 text=text.replace('size    = 384K','size    = 640K')
             text=re.sub(r'^path = .*',f'path = "{cfg.parent}/rom"',text,count=1)
-            for boot in ('ccpm86.img','cdos41.img'):
-                text=text.replace(f'file     = "{boot}"','file     = "boot.img"')
+            boot_path = f'"ref/{source.name}"'
+            if text.count(boot_path) != 1:
+                raise ValueError(f'{cfg} must reference {boot_path} exactly once')
+            text = text.replace(boot_path, '"boot.img"')
             text=text.replace('path = "rom"',f'path = "{cfg.parent}/rom"')
             text=text.replace('file    = "rom/',f'file    = "{cfg.parent}/rom/')
-            text=text.replace('file     = "pcdos_full.img"','file     = "boot.img"')
-            text=text.replace('file     = "dosplus.img"','file     = "boot.img"')
             text=text.replace('driver = "sdl"','driver = "null"')
             text=text.replace('driver      = "sdl:lowpass=0"','driver      = "null"')
             text=text.replace('driver      = "sdl:lowpass=5000"','driver      = "null"')
@@ -39,9 +39,8 @@ def main():
             image=str(dest/'boot.img')
             cpm=target in ('ccpm31','cdos41')
             if cpm:
-                ref=ROOT.parent/'ref'
-                twist=str(ref/'scripts/cpm86twist')
-                shutil.copyfile(ref/'diskdefs',dest/'diskdefs')
+                twist = str(ROOT / 'tools/pack_floppy_order.py')
+                shutil.copyfile(ROOT / 'diskdefs',dest/'diskdefs')
                 run(twist,'untwist',image,str(dest/'logical.img'))
                 if target=='cdos41':
                     # Free space for the probe and its output on this private copy.

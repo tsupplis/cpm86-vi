@@ -271,17 +271,20 @@ def main():
         for name in ('stevie.h', 'save.c', 'save.h', 'oscpm.asm', 'oscpm.h'):
             shutil.copyfile(ROOT / name, work / name)
         (work / 'io.c').write_text(source + CHECKS)
-        headers = work / 'host-headers'
-        headers.mkdir()
-        (headers / 'dos.h').write_text('')
-        run([os.environ.get('CC_HOST', 'cc'), '-std=c99', '-g',
-             '-D_POSIX_C_SOURCE=200809L', '-fsanitize=address,undefined',
-             '-Ihost-headers', '-I.', 'io.c', 'save.c', '-o', 'io-host'], work)
-        verify([str(work / 'io-host')], work / 'host')
-        print('IO PASS: host sanitizers', flush=True)
+        if not os.environ.get('VI_CPM86_ONLY'):
+            headers = work / 'host-headers'
+            headers.mkdir()
+            (headers / 'dos.h').write_text('')
+            run([os.environ.get('CC_HOST', 'cc'), '-std=c99', '-g',
+                 '-D_POSIX_C_SOURCE=200809L', '-fsanitize=address,undefined',
+                 '-Ihost-headers', '-I.', 'io.c', 'save.c', '-o', 'io-host'], work)
+            verify([str(work / 'io-host')], work / 'host')
+            print('IO PASS: host sanitizers', flush=True)
         run(['aztec43_acc', '-c', '-o', 'oscpm.o', 'oscpm.asm'], work)
         run(['aztec43_acc', '-I.', '-squeeze', '-c', '-o', 'io.o', 'io.c'], work)
         for target_flag, extension, library in (('-target=cpm86', 'cmd', 'c86'), ('-target=dos1', 'com', 'd11'), ('-target=dos2', 'exe', 'c')):
+            if os.environ.get('VI_CPM86_ONLY') and target_flag != '-target=cpm86':
+                continue
             extra = ['oscpm.o'] if library == 'c86' else []
             run(['aztec43_acc', target_flag, '-I.', '-squeeze', '-c', '-o', 'save.o', 'save.c'], work)
             program = 'io.' + extension

@@ -7,12 +7,11 @@ import shutil
 import subprocess
 import tempfile
 
-from test_buffer_runtime import build, run
+from test_buffer_runtime import ROOT, build, run
 
 
 def main():
-    dos = Path(os.environ.get(
-        'DOS11_SOURCE', Path.home() / 'Projects/DOS/pcdos11-hacking'))
+    dos = ROOT
     with tempfile.TemporaryDirectory(prefix='vi-dos1-dual-') as directory:
         root = Path(directory)
         build(root, ('vid1bios.com', 'vid1bios.exe'))
@@ -26,14 +25,14 @@ def check(root, dos, extension, capacity, spare, ram):
     work.mkdir()
     program = root / ('vid1bios.' + extension)
     assert (program.read_bytes()[:2] == b'MZ') == (extension == 'exe')
-    shutil.copyfile(dos / 'pcdos_base.img', work / 'boot.img')
+    shutil.copyfile(dos / 'ref/pcdos-1.1.img', work / 'boot.img')
     text = (dos / 'pcdos.cfg').read_text()
     text, changes = re.subn(
         r'(size\s*=\s*)128K', rf'\g<1>{ram}K', text, count=1)
     assert changes == 1, 'Expected the DOS 1.1 fixture to specify 128K RAM'
     text = re.sub(r'^path = .*', f'path = "{dos}/rom"', text, count=1)
     text = text.replace('file    = "rom/', f'file    = "{dos}/rom/')
-    text = re.sub(r'file\s*=\s*"pcdos_full.img"', 'file = "boot.img"', text)
+    text = re.sub(r'file\s*=\s*"ref/pcdos-1\.1\.img"', 'file = "boot.img"', text)
     text = text.replace('driver = "sdl"', 'driver = "null"')
     text = re.sub(r'driver\s*=\s*"sdl:lowpass=\d+"', 'driver = "null"', text)
     (work / 'pce.cfg').write_text(text)
@@ -43,7 +42,7 @@ def check(root, dos, extension, capacity, spare, ram):
     (work / 'AUTOEXEC.BAT').write_bytes(b'BUFFER BINARY\r\nPCEEXIT\r\n')
     for source, destination in (
             (program, 'BUFFER.' + extension.upper()),
-            (dos / 'pce/pceexit.com', 'PCEEXIT.COM'),
+            (dos / 'ref/pceexit.com', 'PCEEXIT.COM'),
             (work / 'INPUT.TXT', 'INPUT.TXT'),
             (work / 'OVER.TXT', 'OVER.TXT'),
             (work / 'AUTOEXEC.BAT', 'AUTOEXEC.BAT')):

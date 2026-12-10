@@ -315,13 +315,16 @@ def main():
         work = Path(directory)
         shutil.copyfile(ROOT / 'stevie.h', work / 'stevie.h')
         (work / 'nav.c').write_text(source + CHECKS)
-        run([os.environ.get('CC_HOST', 'cc'), '-std=c99', '-g',
-             '-fsanitize=address,undefined', '-I.', 'nav.c', '-o', 'nav-host'], work)
-        result = run([str(work / 'nav-host')], work)
-        assert 'VI NAVIGATION PASS: 0 failures' in result.stdout, result.stdout
-        print('NAVIGATION PASS: host sanitizers', flush=True)
+        if not os.environ.get('VI_CPM86_ONLY'):
+            run([os.environ.get('CC_HOST', 'cc'), '-std=c99', '-g',
+                 '-fsanitize=address,undefined', '-I.', 'nav.c', '-o', 'nav-host'], work)
+            result = run([str(work / 'nav-host')], work)
+            assert 'VI NAVIGATION PASS: 0 failures' in result.stdout, result.stdout
+            print('NAVIGATION PASS: host sanitizers', flush=True)
         run(['aztec43_acc', '-I.', '-squeeze', '-c', '-o', 'nav.o', 'nav.c'], work)
         for target_flag, extension, library in (('-target=cpm86', 'cmd', 'c86'), ('-target=dos1', 'com', 'd11'), ('-target=dos2', 'exe', 'c')):
+            if os.environ.get('VI_CPM86_ONLY') and target_flag != '-target=cpm86':
+                continue
             program = 'nav.' + extension
             run(['aztec43_acc', target_flag, '-o', program, 'nav.o'], work)
             result = run([os.environ.get('EMU2', 'emu2'), program], work)

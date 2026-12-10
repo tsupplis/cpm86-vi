@@ -32,7 +32,8 @@ def main():
             for source in ('yankmem', 'yankprb'):
                 run(['aztec43_acc', '-I.', '-squeeze', '-c', '-o', source + '.o',
                      source + '.c'], work)
-            run(['aztec43_acc', '-target=dos1', '-I.', '-squeeze',
+            if not os.environ.get('VI_CPM86_ONLY'):
+                run(['aztec43_acc', '-target=dos1', '-I.', '-squeeze',
                  '-DVI_TINY', '-DVI_DOS1_COM',
                  '-c', '-o', 'yankpc.o', 'yankprb.c'], work)
             for target_flag, adapter, output, capacity in (
@@ -40,6 +41,8 @@ def main():
                     ('-target=dos1', 'yankd11', 'yank11.exe', 42112),
                     ('-target=dos1', 'yankd1c', 'yank11.com', 20480),
                     ('-target=dos2', 'yankd20', 'yank.exe', 42112)):
+                if os.environ.get('VI_CPM86_ONLY') and target_flag != '-target=cpm86':
+                    continue
                 probe = 'yankpc.o' if output.endswith('.com') else 'yankprb.o'
                 run(['aztec43_acc', target_flag, '-o', output, probe, 'yankmem.o',
                      'yankcopy.o', adapter + '.o'], work)

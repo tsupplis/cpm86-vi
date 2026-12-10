@@ -183,13 +183,14 @@ def main():
         shutil.copyfile(ROOT / 'stevie.h', work / 'stevie.h')
         shutil.copyfile(ROOT / 'hexchars.c', work / 'hexchars.c')
         (work / 'check.c').write_text(CHECKS)
-        run([os.environ.get('CC_HOST', 'cc'), '-std=c99', '-g',
-             '-fsanitize=address,undefined', '-I.', 'check.c', 'hexchars.c',
-             '-o', 'check-host'], work)
-        result = run([str(work / 'check-host')], work)
-        assert result.stdout.strip() == 'VI CHARACTERS PASS', result.stdout
-        print('CHARACTERS PASS: host sanitizers (all bytes, bases and mode switches)',
-              flush=True)
+        if not os.environ.get('VI_CPM86_ONLY'):
+            run([os.environ.get('CC_HOST', 'cc'), '-std=c99', '-g',
+                 '-fsanitize=address,undefined', '-I.', 'check.c', 'hexchars.c',
+                 '-o', 'check-host'], work)
+            result = run([str(work / 'check-host')], work)
+            assert result.stdout.strip() == 'VI CHARACTERS PASS', result.stdout
+            print('CHARACTERS PASS: host sanitizers (all bytes, bases and mode switches)',
+                  flush=True)
         with tempfile.TemporaryDirectory(prefix='vi-characters-compiler-') as compiler:
             previous = os.environ.get('TMPDIR')
             os.environ['TMPDIR'] = compiler
@@ -198,6 +199,8 @@ def main():
                     run(['aztec43_acc', '-I.', '-squeeze', '-c', '-o', source + '.o',
                          source + '.c'], work)
                 for target_flag, extension, library in (('-target=cpm86', 'cmd', 'c86'), ('-target=dos1', 'com', 'd11'), ('-target=dos2', 'exe', 'c')):
+                    if os.environ.get('VI_CPM86_ONLY') and target_flag != '-target=cpm86':
+                        continue
                     program = 'check.' + extension
                     run(['aztec43_acc', target_flag, '-o', program, 'check.o', 'hexchars.o'], work)
                     result = run([os.environ.get('EMU2', 'emu2'), program], work)
@@ -214,10 +217,9 @@ def main():
                     assert 'vi_char_' not in renderer, renderer
                     (work / 'charref.c').write_text(REFERENCE + renderer)
                     build(work, ('vid1bios.exe',), PROBE)
-                    dos = Path(os.environ.get(
-                        'DOS11_SOURCE', Path.home() / 'Projects/DOS/pcdos11-hacking'))
-                    report = run_probe(work, 'characters', dos / 'pcdos_base.img',
-                                       dos / 'pcdos.cfg', dos / 'pce/pceexit.com',
+                    dos = ROOT
+                    report = run_probe(work, 'characters', dos / 'ref/pcdos-1.1.img',
+                                       dos / 'pcdos.cfg', dos / 'ref/pceexit.com',
                                        'vid1bios.exe', 'cga', ram=256, timeout=60)
                     assert report.startswith('VI CHARACTER RENDER PASS\n'), report
                     cases = re.findall(r'^base (\d+) pattern (\d) ticks (\d+) (\d+)$',

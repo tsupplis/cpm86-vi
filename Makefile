@@ -89,20 +89,16 @@ curstest.com: curstestdos.o wind1bio.o keydos.o keybios.o vidbios.o
 # --------------------------------------------------------------------
 # Disk Images & Distribution
 # --------------------------------------------------------------------
-cpmtest.img: vicp52.cmd vicp100.cmd vicpbios.cmd cpmbase.img test.txt \
-    vid1bios.com vid2bios.exe
-	cp cpmbase.img cpmtest.img
-	cpmrm -f ibmpc-514ss cpmtest.img 0:*.cmd
-	cpmrm -f ibmpc-514ss cpmtest.img 0:test.txt
-	cpmcp -f ibmpc-514ss cpmtest.img vicp52.cmd 0:
-	cpmcp -f ibmpc-514ss cpmtest.img vicpbios.cmd 0:
-	cpmcp -f ibmpc-514ss cpmtest.img vid1bios.com 0:
-	cpmcp -f ibmpc-514ss cpmtest.img vid2bios.exe 0:
-	cpmcp -f ibmpc-514ss cpmtest.img test.txt 0:
-	cpmls -F -f ibmpc-514ss cpmtest.img 0:*.*
+CPM_DISK_FILES = vicp52.cmd vicp100.cmd vicpbios.cmd vid1bios.com vid2bios.exe test.txt
+cpmtest.img: $(CPM_DISK_FILES) diskdefs tools/pack_floppy_320.py tools/pack_floppy_order.py ref/bootsect.bin ref/loader.bin
+	@set -e; work=$$(mktemp -d ./.media.XXXXXXXX); trap 'rm -rf "$$work"' EXIT; \
+	python3 tools/pack_floppy_320.py "$$work/logical.img" --format cpm86-320 --boot ref/bootsect.bin --loader ref/loader.bin; \
+	cpmcp -f cpm86-320 "$$work/logical.img" $(CPM_DISK_FILES) 0:; \
+	python3 tools/pack_floppy_order.py twist "$$work/logical.img" "$$work/physical.img"; \
+	mv "$$work/physical.img" $@
 
-dostest.img: vid1bios.com vid1bios.exe vid2bios.exe dosbase.img test.txt
-	cp dosbase.img dostest.img
+dostest.img: vid1bios.com vid1bios.exe vid2bios.exe ref/pcdos-1.1.img test.txt
+	cp ref/pcdos-1.1.img dostest.img
 	mcopy -i dostest.img vid1bios.com  ::VID1BIOS.COM
 	mcopy -i dostest.img vid1bios.com  ::VI.COM
 	mcopy -i dostest.img vid1bios.exe  ::VID1BIOS.EXE
@@ -285,7 +281,7 @@ main.o misccmds.o: yankmem.h
 # Utility & Cleaning
 # --------------------------------------------------------------------
 clean:
-	$(RM) cpmtest.img *.o gitver.h \
+	$(RM) cpmtest.img dostest.img *.o gitver.h \
 	vicp52.cmd vicp100.cmd vicpbios.cmd \
 	vid1bios.com vid1bios.exe vid2bios.exe \
 	curstest.cmd curstest.com \
@@ -294,7 +290,10 @@ clean:
 # --------------------------------------------------------------------
 # Emulator Execution Targets
 # --------------------------------------------------------------------
-test: cpm86test
+.PHONY: test
+test:
+	VI_CPM86_ONLY=1 $(MAKE) test-save-runtime test-yank-runtime test-characters test-capacity-runtime test-io-runtime test-yank-lengths test-navigation-runtime
+	python3 -B test/test_buffer_runtime.py vicp52.cmd vicp100.cmd vicpbios.cmd
 
 dos11test: dostest.img
 	./dos11

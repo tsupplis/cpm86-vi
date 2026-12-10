@@ -578,7 +578,7 @@ uses the BDOS keyboard adapter described below.
 - **Aztec C 86 v4.3** compiler driver (`aztec43_acc`) —
   from [tsupplis/cpm86-crossdev](https://github.com/tsupplis/cpm86-crossdev)
 - **cpmtools** (`cpmcp`, `cpmrm`, `cpmls`) to manage CP/M-86 disk images
-- **mtools** (`mcopy`, `mdir`) to manage the DOS 1.1 disk image (`dostest.img`)
+- **mtools** (`mformat`, `mcopy`, `mdir`) to manage the DOS 1.1 disk image (`dostest.img`)
 - **zip** for `make dist`
 - **git** (optional) — used to embed a version string via `:v`; falls back
   to `unknown` if not run from a git checkout
@@ -714,10 +714,13 @@ make test-save-pce      # private DOS 1.1, DOS Plus, CCP/M 3.1 and CDOS 4.1 imag
 
 The save runtime test uses `aztec43_acc` and `emu2` from `PATH`. Stock `emu2`
 does not model the DOS 1.1 truncate behavior, so the DOS 1.1 probe is built for
-the PCE test but not run under `emu2`. PCE testing needs the DOS 1.1 checkout at
-`~/Projects/DOS/pcdos11-hacking` (override `DOS11_SOURCE`) and this checkout's
-DOS Plus, CCP/M and CDOS image/ROM files, plus the sibling ref checkout's
-`diskdefs` and `scripts/cpm86twist`. Original images are never modified.
+the PCE test but not run under `emu2`. The PCE suites use the boot images and guest exit programs in `ref/`, the
+firmware in `rom/`, and private copies of the test disks. Run `make test` for
+the CP/M-86 suite under `emu2`. It builds Aztec C probes for save, buffer
+capacity, I/O, character display, navigation and yank operations and checks
+all three CP/M-86 editor variants. The separate `make test-regression` target
+includes host, DOS and native PCE compatibility checks. Run `make dist`
+to build both 320 KiB distribution disks and the six editor binaries.
 The LRBC kernels must return exact lengths in the probe; record-rounded fallback
 cannot pass. CP/M-86 Plus and network-family selection have mocked coverage only.
 

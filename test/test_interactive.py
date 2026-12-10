@@ -129,13 +129,25 @@ def pce_case(base, program, system):
     work=base/system;work.mkdir()
     dos1=system=='dos11'
     fat=dos1 or system=='dosplus'
-    shutil.copyfile(ROOT/('pcdos_base.img' if dos1 else system+'.img'),work/'boot.img')
-    shutil.copyfile(ROOT/('dosbase.img' if fat else 'cpmbase.img'),work/'disk.img')
-    if fat:run('mcopy','-o','-i',work/'disk.img',BIN_DIR/program,'::')
-    else:run('cpmcp','-f','ibmpc-514ss',work/'disk.img',BIN_DIR/program,'0:')
+    image = {
+        'cpm86': 'cpm86-1.1.img',
+        'ccpm86': 'ccpm86-3.1.img',
+        'cdos41': 'cdos-4.1.img',
+        'dosplus': 'dosplus-1.2.img',
+        'dos11': 'pcdos-1.1.img',
+    }[system]
+    shutil.copyfile(ROOT/'ref'/image,work/'boot.img')
+    if fat:
+        run('mformat', '-C', '-i', work/'disk.img', '-t', '40', '-h', '2', '-s', '8', '::')
+        run('mcopy','-o','-i',work/'disk.img',BIN_DIR/program,'::')
+    else:
+        run('python3', ROOT/'tools/pack_floppy_320.py', work/'logical.img',
+            '--format','cpm86-320','--boot',ROOT/'ref/bootsect.bin','--loader',ROOT/'ref/loader.bin')
+        run('cpmcp','-f','cpm86-320',work/'logical.img',BIN_DIR/program,'0:')
+        run('python3',ROOT/'tools/pack_floppy_order.py','twist',work/'logical.img',work/'disk.img')
     text=(ROOT/(system+'.cfg')).read_text()
     text=re.sub(r'^path = .*',f'path = "{ROOT}/rom"',text,count=1)
-    text=re.sub(r'file\s*=\s*"(?:'+system+r'|pcdos)\.img"','file="boot.img"',text)
+    text=re.sub(rf'file\s*=\s*"ref/{re.escape(image)}"','file="boot.img"',text)
     text=text.replace('"cpmtest.img"','"disk.img"').replace('"dostest.img"','"disk.img"')
     text=re.sub(r'speed\s*=\s*\d+','speed=24',text,count=1)
     text=re.sub(r'driver\s*=\s*"sdl[^\"]*"','driver="null"',text)
@@ -187,7 +199,9 @@ def pce_case(base, program, system):
         machine.until_screen(r'^B>\s*$')
     finally:machine.close()
     if fat:run('mcopy','-o','-i',work/'disk.img','::CHECK.TXT',work/'saved.txt')
-    else:run('cpmcp','-f','ibmpc-514ss',work/'disk.img','0:check.txt',work/'saved.txt')
+    else:
+        run('python3',ROOT/'tools/pack_floppy_order.py','untwist',work/'disk.img',work/'logical.img')
+        run('cpmcp','-f','cpm86-320',work/'logical.img','0:check.txt',work/'saved.txt')
     assert contents((work/'saved.txt').read_bytes()) == b'jello\n'
     print(program,system,'PASS: startup, typing, navigation, edit, save, reopen, exit',flush=True)
 

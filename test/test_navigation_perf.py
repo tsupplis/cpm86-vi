@@ -121,10 +121,9 @@ def main():
                     del os.environ['TMPDIR']
                 else:
                     os.environ['TMPDIR'] = previous
-        dos = Path(os.environ.get(
-            'DOS11_SOURCE', Path.home() / 'Projects/DOS/pcdos11-hacking'))
-        report = run_probe(work, 'navigation', dos / 'pcdos_base.img',
-                           dos / 'pcdos.cfg', dos / 'pce/pceexit.com',
+        dos = ROOT
+        report = run_probe(work, 'navigation', dos / 'ref/pcdos-1.1.img',
+                           dos / 'pcdos.cfg', dos / 'ref/pceexit.com',
                            'vid1bios.exe', 'cga', ram=256, timeout=60)
         assert report.startswith('VI NAV PERF PASS\n'), report
         assert re.search(r'^cursor repeats 8 ticks \d+ \d+$', report, re.M), report

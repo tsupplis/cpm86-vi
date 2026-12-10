@@ -267,19 +267,22 @@ def main():
                      'yankcpm.asm', 'yankd11.asm', 'yankd20.asm'):
             shutil.copyfile(ROOT / name, work / name)
         (work / 'length.c').write_text(source + CHECKS)
-        shutil.copyfile(ROOT / 'test/yankmock.c', work / 'mock.c')
-        run([os.environ.get('CC_HOST', 'cc'), '-std=c99', '-g',
-             '-fsanitize=address,undefined', '-I.', 'length.c', 'mock.c',
-             '-o', 'length-host'], work)
-        result = run([str(work / 'length-host')], work)
-        assert 'VI YANK LENGTH PASS: 0 failures' in result.stdout, result.stdout
-        print('YANK LENGTH PASS: host sanitizers', flush=True)
+        if not os.environ.get('VI_CPM86_ONLY'):
+            shutil.copyfile(ROOT / 'test/yankmock.c', work / 'mock.c')
+            run([os.environ.get('CC_HOST', 'cc'), '-std=c99', '-g',
+                 '-fsanitize=address,undefined', '-I.', 'length.c', 'mock.c',
+                 '-o', 'length-host'], work)
+            result = run([str(work / 'length-host')], work)
+            assert 'VI YANK LENGTH PASS: 0 failures' in result.stdout, result.stdout
+            print('YANK LENGTH PASS: host sanitizers', flush=True)
         run(['aztec43_acc', '-I.', '-squeeze', '-c', '-o', 'length.o', 'length.c'], work)
         run(['aztec43_acc', '-c', '-o', 'yankcopy.o', 'yankcopy.asm'], work)
         for target_flag, adapter, extension, library in (
                 ('-target=cpm86', 'yankcpm', 'cmd', 'c86'),
                 ('-target=dos1', 'yankd11', 'exe', 'd11'),
                 ('-target=dos2', 'yankd20', 'exe', 'c')):
+            if os.environ.get('VI_CPM86_ONLY') and target_flag != '-target=cpm86':
+                continue
             run(['aztec43_acc', '-c', '-o', adapter + '.o', adapter + '.asm'], work)
             program = 'length.' + extension
             run(['aztec43_acc', target_flag, '-o', program, 'length.o', 'yankcopy.o',

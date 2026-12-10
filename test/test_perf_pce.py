@@ -72,8 +72,7 @@ def main():
                         help='Save the validated baseline as JSON')
     args = parser.parse_args()
     sizes = build_sizes()
-    dos = Path(os.environ.get(
-        'DOS11_SOURCE', Path.home() / 'Projects/DOS/pcdos11-hacking'))
+    dos = ROOT
     base = bytes(10 if i % 64 == 63 else 97 + i // 64 % 23
                  for i in range(4096))
     payloads = {'BASE.TXT': base, 'IMPORT.TXT': b'X' * 128}
@@ -95,8 +94,8 @@ def main():
             path = work / name
             path.write_bytes(data)
             inputs.append((path, name))
-        report = run_probe(work, 'dos11-perf', dos / 'pcdos_base.img',
-                           dos / 'pcdos.cfg', dos / 'pce/pceexit.com',
+        report = run_probe(work, 'dos11-perf', dos / 'ref/pcdos-1.1.img',
+                           dos / 'pcdos.cfg', dos / 'ref/pceexit.com',
                            'vid1bios.exe', 'cga', ram=256, timing=True,
                            inputs=inputs, timeout=60)
         results = parse_report(report)
@@ -119,7 +118,7 @@ def main():
             (ROOT / 'test/perfprb.c').read_bytes()).hexdigest(),
         'machine_fixture_sha256': {
             name: hashlib.sha256(path.read_bytes()).hexdigest()
-            for name, path in (('boot_image', dos / 'pcdos_base.img'),
+            for name, path in (('boot_image', dos / 'ref/pcdos-1.1.img'),
                                ('source_config', dos / 'pcdos.cfg'))},
         'results': results,
         'held_spare_heap_bytes': 4096,

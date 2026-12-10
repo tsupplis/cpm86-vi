@@ -15,17 +15,18 @@ def main():
     with tempfile.TemporaryDirectory(prefix='vi-vt-pce-') as directory:
         work = Path(directory)
         build(work, ('vicp52.cmd',), (ROOT / 'test/vtprobe.c').read_text())
-        for kernel, video in (('dosplus', 'cga'), ('cdos41', 'vga')):
+        for kernel, image, video in (('dosplus', 'dosplus-1.2.img', 'cga'),
+                                     ('cdos41', 'cdos-4.1.img', 'vga')):
             name = kernel + '-vt52'
             if timing:
-                report = run_probe(work, name + '-compat', ROOT / (kernel + '.img'),
+                report = run_probe(work, name + '-compat', ROOT / 'ref' / image,
                                    ROOT / (kernel + '.cfg'),
-                                   ROOT.parent / 'cpm86-hacking/pce/pceexit.cmd',
+                                   ROOT / 'ref/pceexit.cmd',
                                    'vicp52.cmd', video, timing=False)
                 assert report.startswith('VI VT PASS'), report
-            report = run_probe(work, name, ROOT / (kernel + '.img'),
+            report = run_probe(work, name, ROOT / 'ref' / image,
                                ROOT / (kernel + '.cfg'),
-                               ROOT.parent / 'cpm86-hacking/pce/pceexit.cmd',
+                               ROOT / 'ref/pceexit.cmd',
                                'vicp52.cmd', video, timing=timing)
             assert report.startswith('VI VT PASS'), report
             cases = re.findall(r'(\d) ticks (\d+) (\d+) bytes (\d+)', report)
