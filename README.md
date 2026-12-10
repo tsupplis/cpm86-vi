@@ -103,7 +103,9 @@ keyboard, editing/undo, EOF, display, navigation, I/O, save and yank coverage.
 It requires the host sanitizer compiler, Aztec toolchain, `emu2`, PCE and the
 kernel images used by the individual native tests below.
 
-Every step runs once. Independent suites continue after failures so the batch
+Before the first PCE suite the runner checks that the emulator can print its
+version within ten seconds. A startup failure marks the PCE suites as blocked
+and fails the batch. Each available step runs once. Independent suites continue after failures so the batch
 reports all results together; it does not modify source, retry failures, lower
 budgets or run performance benchmarks. A suite that aborts early is a failure,
 not evidence that its remaining cases passed.

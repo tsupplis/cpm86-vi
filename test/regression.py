@@ -89,7 +89,22 @@ def main():
         env['PYTHONUNBUFFERED'] = '1'
         env['VI_INTERACTIVE_BIN_DIR'] = str(build)
         env['VI_INTERACTIVE_ARTIFACTS'] = str(output / 'interactive')
+        blocked = []
         for index, (name, command, cwd) in enumerate(steps, 1):
+            if name == 'save-pce':  # First suite requiring PCE.
+                startup_log = output / 'pce-startup.log'
+                with startup_log.open('w') as stream:
+                    try:
+                        subprocess.run([env.get('PCE', 'pce-ibmpc'), '--version'],
+                                       env=env, stdout=stream, stderr=subprocess.STDOUT,
+                                       timeout=10, check=True)
+                    except (OSError, subprocess.SubprocessError) as error:
+                        stream.write(f'PCE startup check failed: {error}\n')
+                        blocked = [suite for suite, _, _ in steps[index - 1:]]
+                        report['blocked'] = blocked
+                        report['pce_startup_log'] = str(startup_log)
+                        print(f'PCE startup failed. See {startup_log}', flush=True)
+                        break
             log = output / (name + '.log')
             print(f'[{index}/{len(steps)}] {name}', flush=True)
             started = time.monotonic()
@@ -120,13 +135,15 @@ def main():
                   flush=True)
 
     failures = [entry for entry in report['results'] if entry['exit_code'] != 0]
-    report['overall'] = 'FAIL' if failures else 'PASS'
+    report['overall'] = 'FAIL' if failures or blocked else 'PASS'
     summary.write_text(json.dumps(report, indent=2) + '\n')
-    print(f"\n{report['overall']}: {len(steps) - len(failures)}/{len(steps)} steps passed")
+    print(f"\n{report['overall']}: {len(report['results']) - len(failures)}/{len(steps)} steps passed")
+    if blocked:
+        print('Blocked by PCE startup: ' + ', '.join(blocked))
     for entry in failures:
         print(f"FAIL: {entry['name']} -- {entry['log']}")
     print(f'Summary: {summary}')
-    return 1 if failures else 0
+    return 1 if failures or blocked else 0
 
 
 if __name__ == '__main__':

@@ -28,7 +28,7 @@ class Machine:
         self.log = (directory / 'monitor.log').open('wb')
         self.fd, slave = pty.openpty()
         self.process = subprocess.Popen(
-            ['pce-ibmpc', '-c', str(directory / 'pce.cfg'), '-t', 'null', '-g', 'vga'],
+            [os.environ.get('PCE', 'pce-ibmpc'), '-c', str(directory / 'pce.cfg'), '-t', 'null', '-g', 'vga'],
             cwd=directory, stdin=slave, stdout=slave, stderr=slave)
         os.close(slave)
         try:
