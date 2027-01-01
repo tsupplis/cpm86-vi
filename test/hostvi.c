@@ -14,6 +14,35 @@ static char grid[MAX_ROWS][MAX_COLUMNS], repaint[MAX_ROWS][MAX_COLUMNS];
 static int row, column;
 static unsigned long cells, status_cells, scrolls, line_clears;
 static int keys[8192], key_count, key_next;
+
+/* Cursor visibility, as the user sees it. exposed counts screen changes made
+ * with the cursor visible, other than one echoed cell at the key-wait
+ * position. strays counts key waits before which the cursor was visible in
+ * the other screen area (document rows / status row) than the wait itself. */
+static int shown = 1, echoed, wait_row, wait_column, seen_document, seen_status;
+static unsigned long exposed, strays;
+
+static void cursor_seen(void) {
+    if (shown && row == ROWS - 1)
+        seen_status = 1;
+    else if (shown)
+        seen_document = 1;
+}
+static void drawing(int echo) {
+    if (!shown)
+        return;
+    if (echo && !echoed && row == wait_row && column == wait_column)
+        echoed = 1;
+    else
+        exposed++;
+}
+static void key_wait(void) {
+    if (row == ROWS - 1 ? seen_document : seen_status)
+        strays++;
+    seen_document = seen_status = echoed = 0;
+    wait_row = row;
+    wait_column = column;
+}
 static jmp_buf finished;
 static int exit_code = -1, saves;
 unsigned long host_moved_bytes;
@@ -28,16 +57,17 @@ void *host_memmove(void *to, const void *from, size_t length) {
 char *viversion(void) { return "host"; }
 void windusage(void) {}
 void windinit(void) { vi_columns = COLUMNS; vi_rows = ROWS; }
-void windgoto(int r, int c) { row = r; column = c; }
-void windcursor(int on) { (void)on; }
+void windgoto(int r, int c) { row = r; column = c; cursor_seen(); }
+void windcursor(int on) { shown = on; cursor_seen(); }
 void windcolor(int fg) { (void)fg; }
 void windcolorreset(void) {}
 void windrefresh(void) {}
 void beep(void) {}
-void windclear(void) { memset(grid, ' ', sizeof grid); }
+void windclear(void) { drawing(0); memset(grid, ' ', sizeof grid); }
 void windclose(void) {}
 void windexit(int r) { exit_code = r; longjmp(finished, 1); }
 void windputc(int c) {
+    drawing(1);
     if (row < ROWS && column < COLUMNS)
         grid[row][column] = (char)c;
     cells++;
@@ -55,11 +85,13 @@ void windputrun(const char *text, unsigned length) {
 }
 void windclreol(void) {
     line_clears++;
+    drawing(0);
     memset(grid[row] + column, ' ', (size_t)(COLUMNS - column));
 }
 int windscroll(int top, int bottom, int lines) {
     int n = lines > 0 ? lines : -lines, r;
     scrolls++;
+    drawing(0);
     if (top < 0 || bottom >= ROWS - 1 || top > bottom || n > bottom - top) {
         puts("error=scroll outside the document rows");
         exit(1);
@@ -76,9 +108,14 @@ int windscroll(int top, int bottom, int lines) {
 }
 
 /* Input ends the run from the keyboard wait, as a user walking away would. */
-void windrefreshcursor(void) { if (key_next >= key_count) longjmp(finished, 1); }
+void windrefreshcursor(void) {
+    if (key_next >= key_count) {
+        key_wait();
+        longjmp(finished, 1);
+    }
+}
 int vi_bios_key_ready(void) { return key_next < key_count; }
-int vi_bios_key_read(void) { return keys[key_next++]; }
+int vi_bios_key_read(void) { key_wait(); return keys[key_next++]; }
 
 const char *vi_save_file(const char *name, const char *start, const char *end,
                          int binary) {
@@ -138,6 +175,7 @@ int main(int argc, char **argv) {
     printf("cells=%lu\nstatus_cells=%lu\nscrolls=%lu\nline_clears=%lu\n",
            cells, status_cells, scrolls, line_clears);
     printf("moved=%lu\n", host_moved_bytes);
+    printf("exposed=%lu\nstrays=%lu\nshown=%d\n", exposed, strays, shown);
     printf("buffer=");
     for (p = vi_file_mem; p < vi_file_end; p++)
         printf("%02x", (unsigned char)*p);

@@ -318,6 +318,8 @@ void message(char *s) {
         *p = '\0';
     windstr(s);
     windcolorreset();
+    /* Show the cursor back at the text, never at the end of the message. */
+    windgoto((int)vi_curs_row, vi_curs_col);
     windcursor(1);
     windrefresh();
     /* Caching is optional: reporting an allocation failure must not recurse. */

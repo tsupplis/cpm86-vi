@@ -122,6 +122,9 @@ def run(work, content, keys, rows=25, columns=80):
                     if '=' in line)
     if 'consistent' not in result:
         return result                       # the editor left or never started
+    if (result['exposed'], result['strays'], result['shown']) != ('0', '0', '1'):
+        raise AssertionError('cursor visible while drawing, or hidden at the '
+                             'key wait, after %r:\n%s' % (keys, output))
     if result['consistent'] != '1':
         raise AssertionError('display differs from a repaint after %r:\n%s'
                              % (keys, output))

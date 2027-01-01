@@ -40,7 +40,7 @@ graph TD
 | `vicp52.cmd` | CP/M VT52 | 42,112 bytes | `c86` |
 | `vicp100.cmd` | CP/M VT100/ANSI | 42,112 bytes | `c86` |
 | `vicpbios.cmd` | CP/M PC BIOS | 42,112 bytes | `c86` |
-| `vid1bios.com` | DOS 1 PC BIOS | 19,456 bytes | `d11` |
+| `vid1bios.com` | DOS 1 PC BIOS | 18,432 bytes | `d11` |
 | `vid1bios.exe` | DOS 1 PC BIOS | 42,112 bytes | `d11` |
 | `vid2bios.exe` | DOS 2 PC BIOS | 42,112 bytes | `c` |
 
@@ -71,7 +71,7 @@ the same temporary directory concurrently.
 
 All builds use small code/data compilation. DOS EXEs have separate code/data
 segments; DOS 1 COM shares a 64 KiB window for code, data, heap and stack.
-The reduced COM capacity (19,456 bytes, a multiple of the 128-byte record)
+The reduced COM capacity (18,432 bytes, a multiple of the 128-byte record)
 is what leaves the tested 4 KiB of spare heap beside code, data and stack.
 
 | Platform | External memory | Source/reservation |
@@ -202,6 +202,12 @@ counted as a whole by the frame builder and the cursor calculation.
 Printable characters typed into a line that stays on one row skip the frame:
 `updateinserted()` rewrites the row tail in the displayed image and on the
 console, and declines (full redraw) in every other case.
+The cursor is visible only where the next key is awaited. Anything that draws
+more than the one cell at the cursor hides it first; `message()` returns it to
+the text position before showing it; `screenclear()` leaves it hidden for the
+`updatescreen()` that follows. The BIOS cursor is an underline at the bottom of
+the cell: scan lines 6-7, or 11-12 in monochrome mode 7. `test/hostvi.c` counts
+cells drawn with the cursor visible and cursors shown on the wrong screen area.
 `cursupdate()` scrolls only far enough to reveal the final cursor position:
 it advances the top by the whole excess in one pass, then measures again.
 No column cache needs invalidation.

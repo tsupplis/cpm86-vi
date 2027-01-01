@@ -60,6 +60,7 @@ extern int vi_unrpl_chars, vi_unrpl_added;
 
 /* cmdline.c */
 void readcmdline(int firstc);
+/* Show s on the status row; the cursor returns to the text position. */
 void message(char *s);
 void clearlastmess(void);
 void filemess(char *s);
@@ -119,6 +120,8 @@ void updatescreen(void);
  * written, when the line does not sit in that one row or the screen is not
  * the last drawn frame; the caller then does a full update. */
 int updateinserted(unsigned n);
+/* Blank the console and both images. The cursor stays hidden: the caller
+ * repaints with updatescreen(), which shows it. */
 void screenclear(void);
 int readfile(char *fname, char *fromp, int nochangename);
 int stuffin(char *s);

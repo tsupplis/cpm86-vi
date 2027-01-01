@@ -115,7 +115,7 @@ Checked items have completed their documented implementation and validation.
   **Result:** `m` sets the single mark; `'` returns to its exact character.
   A single near pointer is adjusted only for committed edits. Host parser and
   all native buffer profiles cover the mark, including large addresses and
-  preserved heap budgets. DOS 1 COM uses 19,456-byte editing/yank buffers;
+  preserved heap budgets. DOS 1 COM uses 18,432-byte editing/yank buffers;
   EXE/CP/M builds use 42,112 bytes. The complete regression passes.
 
 ## 4. Size reduction: one measured candidate

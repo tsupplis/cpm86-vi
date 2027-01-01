@@ -102,7 +102,7 @@ git checkout) as the version shown by the `:v` command; see `gitver.h`
 
 | | Full builds | DOS 1 `.COM` |
 |---|---|---|
-| Editing and yank buffer | 42,112 bytes | 19,456 bytes |
+| Editing and yank buffer | 42,112 bytes | 18,432 bytes |
 | Undo / insert session / replay | 1,024 bytes | same |
 | Command line | 99 bytes after `:`, 98 after `/` or `?` | same |
 | Counts and `:N` addresses | up to 65,535 | same |

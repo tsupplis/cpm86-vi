@@ -225,8 +225,16 @@ int updateinserted(unsigned n) {
     memcpy(screen_line + col, p - n, n + tail);
     if (!vi_screen_store(VI_SCREEN_REAL, (int)vi_curs_row, screen_line))
         screenerror();
+    /* One cell at the cursor is an echo; more would show the cursor running
+     * along the row tail. */
+    if (n + tail > 1)
+        windcursor(0);
     windgoto((int)vi_curs_row, (int)col);
     windputrun(screen_line + col, n + tail);
+    if (n + tail > 1) {
+        windgoto((int)vi_curs_row, (int)(col + n));
+        windcursor(1);
+    }
     drawn_end = vi_file_end;
     vi_bot_char += n;
     vi_curs_col += n;
@@ -479,8 +487,6 @@ void screenclear(void) {
             !vi_screen_store(VI_SCREEN_NEXT, row, screen_line))
             screenerror();
     }
-    windgoto((int)vi_curs_row, vi_curs_col);
-    windcursor(1);
     windrefresh();
 }
 

@@ -1,7 +1,7 @@
 # Short performance and memory baseline
 
 The measurements below describe their original buffer sizes. Current editing
-and yank limits are 42,112 bytes for CP/M and DOS EXE, and 19,456 bytes for DOS 1
+and yank limits are 42,112 bytes for CP/M and DOS EXE, and 18,432 bytes for DOS 1
 COM; new timing samples should not be compared as identical-capacity runs.
 
 ## Reproduce
@@ -224,6 +224,26 @@ allocation. DOS COM grows from 28,866 to 29,054 file bytes; DOS 1/2 EXEs from
 29,382/28,654 to 29,574/28,846. The two VT CMDs grow one 512-byte file-alignment
 unit to 33,792 bytes; BIOS CMD stays 33,792. Buffer capacities and held-spare
 budgets remain unchanged.
+
+## Per-key redraw
+
+Emulated 4.77 MHz time from the key to the last screen change, on a 180-line
+file, same key script for every column (ranges: near the top and mid-file;
+resolution 0.6 ms). "Before" is commit 90d5ef3. The "now" columns predate the
+cursor hide/show added around in-place updates and messages.
+
+| Key | DOS 1.1 BIOS `.exe` before | now | CP/M-86 VT52 before | now |
+|---|---:|---:|---:|---:|
+| Typed character | 52-68 ms | 9-13 ms | 56-72 ms | 15-18 ms |
+| Backspace in a line | 52-68 ms | 37-38 ms | 56-72 ms | 41-42 ms |
+| Enter | 101-129 ms | 52-63 ms | 129-213 ms | 70-82 ms |
+| Backspace joining lines | 105-133 ms | 62-83 ms | 130-215 ms | 83-104 ms |
+| Typed character in a wrapped line | 76 ms | 47 ms | 88 ms | 59 ms |
+
+Three changes account for it: printable characters typed into a one-row line
+update that row in place (`updateinserted()`); the frame builder and the cursor
+scan handle plain runs whole (`vi_plain_run()`); tab columns are computed only
+at tabs. Wrapped lines, Backspace and Enter still rebuild and diff the frame.
 
 ## Production images and memory
 

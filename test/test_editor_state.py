@@ -1319,7 +1319,7 @@ static void *edit_memmove(void *to, const void *from, size_t length) {
             raise SystemExit('Unknown editor-state test case')
         for profile, flags in (
                 ('42112', []), ('DOS1-EXE-42112', ['-D__PCDOS__=11']),
-                ('DOS1-COM-TINY-19456',
+                ('DOS1-COM-TINY-18432',
                  ['-D__PCDOS__=11', '-D__MSDOS__=1', '-DVI_DOS1_COM', '-DVI_TINY'])):
             subprocess.run([
                 os.environ.get('CC_HOST', 'cc'), '-std=c99', '-g',

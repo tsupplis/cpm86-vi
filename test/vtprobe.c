@@ -243,6 +243,7 @@ static void setup(int mode)
 {
     int row;
     screenclear();
+    windcursor(1); /* the hardware cursor is compared below */
     windgoto(vi_rows - 1, 0);
     windstr("STATUS GUARD");
     for (row = 0; row < vi_rows - 1; row++) {
