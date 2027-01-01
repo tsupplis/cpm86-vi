@@ -23,7 +23,7 @@ void help(void)
 	windgoto( 3, 0); helpstr("  ^ 0 / $      begin / end of line    o / O    open line below / above");
 	windgoto( 4, 0); helpstr("  [#]G         goto line (G=last)     r <c>    replace single char");
 	windgoto( 5, 0); helpstr("  ^F / ^B      fwd / back screen      R        replace mode  (ESC)");
-	windgoto( 6, 0); helpstr("  ^D / ^U      down / up 10 lines     --- Delete ---------------------");
+	windgoto( 6, 0); helpstr("  ^D / ^U      half page down/up      --- Delete ---------------------");
 	windgoto( 7, 0); helpstr("  ^G  file info   ^L  redraw           x        delete char");
 	windgoto( 8, 0); helpstr("  --- Search ------------------------  dw /     delete word ");
 	windgoto( 9, 0); helpstr("  /str  ?str   fwd / back search       d$ / D / delete to end of line");

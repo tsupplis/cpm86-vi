@@ -2,7 +2,7 @@
 #define VI_YANKMEM_H
 
 #if defined(VI_TINY) && defined(__MSDOS__) && __MSDOS__==1
-#define VI_YANK_CAPACITY 20480U
+#define VI_YANK_CAPACITY 19456U
 #else
 #define VI_YANK_CAPACITY 42112U
 #endif

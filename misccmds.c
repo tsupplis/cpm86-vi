@@ -240,16 +240,17 @@ static int canincrease(unsigned n) {
     return (1);
 }
 
-void delchar(void) {
+void delchar(void) { delchars(1); }
+
+void delchars(unsigned n) {
     char *p;
 
-    /* Check for degenerate case; there's nothing in the file. */
-    if (vi_file_mem == vi_file_end)
+    if (n == 0 || vi_curs_char >= vi_file_end ||
+        n > vi_byte_span(vi_curs_char, vi_file_end))
         return;
-    /* Delete the character at Curschar by shifting everything */
-    /* in the file down. */
-    vi_mark_adjust(vi_curs_char, 1, 1);
-    p = vi_curs_char + 1;
+    /* Delete at Curschar by shifting the rest of the file down once. */
+    vi_mark_adjust(vi_curs_char, n, 1);
+    p = vi_curs_char + n;
     if (p < vi_file_end)
         memmove(vi_curs_char, p, vi_byte_span(p, vi_file_end));
     /* If we just took off the last character of a non-blank line, */
@@ -257,7 +258,7 @@ void delchar(void) {
     if (*vi_curs_char == '\n' && vi_curs_char > vi_file_mem &&
         *(vi_curs_char - 1) != '\n')
         vi_curs_char--;
-    vi_file_end--;
+    vi_file_end -= n;
     CHANGED;
 }
 
@@ -269,8 +270,7 @@ int deleol(void) {
     char *scan, *p;
     unsigned n;
 
-    /* Count characters to delete first so delchar() repositioning
-     * doesn't confuse the loop. */
+    /* Measure first: an oversized deletion is rejected untouched. */
     n = 0;
     for (scan = vi_curs_char; scan < vi_file_end && *scan != '\n'; scan++)
         n++;
@@ -290,14 +290,7 @@ int deleol(void) {
     }
     *p++ = '\033';
     *p = '\0';
-    /* Now do the actual deletions */
-    n = 0;
-    for (scan = vi_curs_char; scan < vi_file_end && *scan != '\n'; scan++)
-        n++;
-    while (n != 0) {
-        delchar();
-        n--;
-    }
+    delchars(vi_byte_span(vi_curs_char, scan));
     addtobuff(vi_redo_buff, 'D', 0, 0, 0, 0, 0);
     return 1;
 }

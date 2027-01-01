@@ -252,7 +252,9 @@ static void setup(int mode)
     reference_diff();
 }
 
-static int physical_frame(int mode)
+/* striped: the probe's attribute stripe on row 1 is still there. A console
+ * scroll moves attributes with the text, so a scrolled frame loses it. */
+static int physical_frame(int mode, int striped)
 {
     int row, col;
     unsigned expected_cursor = mode < 2 ? (vi_rows - 1) << 8 :
@@ -263,7 +265,7 @@ static int physical_frame(int mode)
         if (!vi_screen_load(VI_SCREEN_NEXT, row, screen_line))
             return 0;
         for (col = 0; col < vi_columns; col++)
-            if (cell(row, col) != ((row == 1 ? 0x1e00U : 0x0700U) |
+            if (cell(row, col) != ((row == 1 && striped ? 0x1e00U : 0x0700U) |
                                    (unsigned char)screen_line[col]))
                 return 0;
     }
@@ -310,7 +312,7 @@ int main(int argc, char **argv)
     static int repeats[] = {4, 4, 32, 16};
     FILE *report;
     unsigned begin;
-    int mode, variant, i, ok = 1;
+    int mode, variant, i, scrolled, ok = 1;
     void (*render)(void);
 
     if (!vi_yank_init())
@@ -322,6 +324,8 @@ int main(int argc, char **argv)
     for (mode = 0; mode < 4; mode++) {
         for (variant = 0; variant < 2; variant++) {
             render = variant ? nexttoscreen : reference_diff;
+            /* Mode 1 moves every row up by one: the editor scrolls it. */
+            scrolled = variant && mode == 1;
             setup(mode);
             video_hook(1);
             reset_counts(0);
@@ -333,7 +337,7 @@ int main(int argc, char **argv)
             frame(mode, 2);
             render();
             video_hook(0);
-            if (!physical_frame(mode))
+            if (!physical_frame(mode, !scrolled))
                 ok = 0;
             setup(mode);
             frame(mode, 1);
@@ -347,10 +351,11 @@ int main(int argc, char **argv)
                 render();
             }
             ticks[variant][mode] = clock_ticks() - begin;
-            if (!physical_frame(mode))
+            if (!physical_frame(mode, !scrolled))
                 ok = 0;
         }
-        if (characters[0][mode] != characters[1][mode])
+        if (mode == 1 ? characters[1][mode] >= characters[0][mode]
+                      : characters[0][mode] != characters[1][mode])
             ok = 0;
     }
     /* Mixed text now positions via INT 10h for every character run.

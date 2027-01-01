@@ -5,6 +5,8 @@
 #include "stevie.h"
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+#include "yankmem.h"
 #ifdef __CPM86__
 #include "oscpm.h"
 #include "vidcpm.h"
@@ -71,15 +73,6 @@ int cpm_version_below(int major, int minor) {
     int vminor = ver & 0xf;
     return (vmajor < major) || (vmajor == major && vminor < minor);
 }
-
-/* Cached wrapper around cpm_version_below(3, 1): the BDOS call only
- * needs to happen once since the OS version can't change at runtime. */
-int cpm_version_31(void) {
-    static int cached = -1;
-    if (cached < 0)
-        cached = !cpm_version_below(3, 1);
-    return cached;
-}
 #endif
 
 /* ------------------------------------------------------------------ */
@@ -126,7 +119,7 @@ void windgoto(int r, int c) {
 #endif
 }
 
-void windexit(int r) {
+void windclose(void) {
     windclear();
     windgoto(0, 0);
     windcursor(1);
@@ -134,16 +127,41 @@ void windexit(int r) {
 #ifdef __CPM86__
     vi_cpm_video_close();
 #endif
-    printf("Bye ...\n");
-    exit(r);
 }
 
-static void windclreol(void) {
+void windclreol(void) {
 #if defined(__VT52__)
     printf("\033K");
 #elif defined(__VT100__)
     printf("\033[K");
 #endif
+}
+
+/* VT52 has no scrolling region: delete a line at one end of the range and
+ * insert one at the other, which also puts the rows below back in place.
+ * DOS Plus (identity 1041h) takes as long for one such line as for about
+ * 530 characters (measured under PCE), so only one-line moves pay there. */
+int windscroll(int top, int bottom, int lines) {
+    int n = lines > 0 ? lines : -lines;
+#if defined(__VT52__)
+#if defined(__CPM86__)
+    if (n > 1 && vi_cpm_os_identity() == 0x1041)
+        return 0;
+#endif
+    while (n-- > 0) {
+        windgoto(lines > 0 ? top : bottom, 0);
+        printf("\033M");
+        windgoto(lines > 0 ? bottom : top, 0);
+        printf("\033L");
+    }
+#elif defined(__VT100__)
+    printf("\033[%d;%dr", top + 1, bottom + 1);
+    windgoto(lines > 0 ? bottom : top, 0);
+    while (n-- > 0)
+        printf(lines > 0 ? "\033D" : "\033M");
+    printf("\033[r");
+#endif
+    return 1;
 }
 
 void windcursor(int on) {
@@ -209,8 +227,6 @@ void beep(void) { putchar('\007'); }
 #include "vidbios.h"
 
 static int curattr = 7;    /* current text attribute (white on black) */
-static int wp_row, wp_col; /* scratch cursor position for windclreol */
-static int wp_count;
 static int cur_row, cur_col; /* our own idea of where the cursor is */
 
 void windinit(void) {
@@ -245,31 +261,32 @@ void windgoto(int r, int c) {
  * to survive an arbitrarily long wait. */
 void windrefreshcursor(void) { windgoto(cur_row, cur_col); }
 
-void windexit(int r) {
+void windclose(void) {
     windclear();
     windgoto(0, 0);
     windcursor(1);
     windrefresh();
 #ifdef __CPM86__
     vi_cpm_video_close();
+    /* Leave the CP/M console's own cursor state at home as well. */
+    printf("\033E\033Y%c%c", 0x20, 0x20);
 #endif
-    printf("Bye ...\n");
-#if defined(__PCBIOS__) && defined(__CPM86__)
-    printf("\033E\033Y%c%cBye...\n", 0x20, 0x20);
-#endif
-    exit(r);
 }
 
-static void windclreol(void) {
-    /* Use our own tracked position rather than querying the BIOS: a
-     * background CP/M-86 update could have moved the real cursor. */
-    wp_row = cur_row;
-    wp_col = cur_col;
-    for (wp_count = vi_columns - wp_col; wp_count > 0; wp_count--)
-        windputc(' ');
-    /* windputc() leaves the cursor after the last blank; restore it to
-     * where clreol was actually called from. */
-    windgoto(wp_row, wp_col);
+/* One repeated-character BIOS write; the cursor stays where it was. */
+void windclreol(void) {
+    static char blanks[VI_SCREEN_MAX_COLUMNS];
+
+    if (blanks[0] == 0)
+        memset(blanks, ' ', sizeof blanks);
+    vi_bios_run(blanks, (unsigned)(vi_columns - cur_col), cur_row, cur_col,
+                vi_columns);
+    vi_bios_goto(cur_row, cur_col);
+}
+
+int windscroll(int top, int bottom, int lines) {
+    vi_bios_scroll(top, bottom, vi_columns - 1, lines);
+    return 1;
 }
 
 void windcursor(int on) {
@@ -321,3 +338,9 @@ void windrefresh(void) { /* Need a redraw here? */ }
 void beep(void) { putchar('\007'); }
 
 #endif /* __PCBIOS__ */
+
+void windexit(int r) {
+    windclose();
+    printf("Bye ...\n");
+    exit(r);
+}

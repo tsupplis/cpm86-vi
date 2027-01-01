@@ -21,7 +21,7 @@ HARNESS = r'''
 char *vi_file_mem, *vi_file_end, *vi_file_max, *vi_curs_char, *vi_uncurs_char;
 char *vi_mark;
 char vi_undo_buff[CMDSIZE], vi_redo_buff[CMDSIZE];
-int vi_changed, vi_undo_changed, vi_undel_chars, vi_unrpl_chars;
+int vi_changed, vi_undo_changed, vi_undel_chars, vi_unrpl_chars, vi_unrpl_added;
 static unsigned change_lines;
 static unsigned savednum, savedcount;
 static int savedlast;
@@ -256,7 +256,7 @@ def main():
             ('main.c', ('void addtobuff(',)),
             ('misccmds.c', ('int issepchar(', 'int yankline(', 'void putline(',
                             'static int canincrease(unsigned n)\n',
-                            'void insstr(', 'void delchar(', 'int deleol(',
+                            'void insstr(', 'void delchars(', 'void delchar(', 'int deleol(',
                             'int delword(', 'void delline('))):
         contents = (ROOT / name).read_text()
         for signature in signatures:

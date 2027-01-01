@@ -98,6 +98,7 @@ def main():
     functions = '\n'.join(function(CHECKS, signature) for signature in (
         'static char *reference_forward(char *str)',
         'static char *reference_backward(char *str)',
+        'static int reference_width(int c, unsigned long column)',
         'static void reference_cursor_position(void)'))
     for file, signature, original, replacement in (
             ('edit.c', 'static void cursor_position(void)\n',

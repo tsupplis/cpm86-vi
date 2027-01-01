@@ -40,11 +40,11 @@ graph TD
 | `vicp52.cmd` | CP/M VT52 | 42,112 bytes | `c86` |
 | `vicp100.cmd` | CP/M VT100/ANSI | 42,112 bytes | `c86` |
 | `vicpbios.cmd` | CP/M PC BIOS | 42,112 bytes | `c86` |
-| `vid1bios.com` | DOS 1 PC BIOS | 20,480 bytes | `d11` |
+| `vid1bios.com` | DOS 1 PC BIOS | 19,456 bytes | `d11` |
 | `vid1bios.exe` | DOS 1 PC BIOS | 42,112 bytes | `d11` |
 | `vid2bios.exe` | DOS 2 PC BIOS | 42,112 bytes | `c` |
 
-DOS 1 COM compiles dedicated C objects with `VI_TINY` and `VI_DOS1_COM`.
+DOS 1 COM compiles dedicated C objects with `VI_TINY`.
 `VI_TINY` guards optional feature sections. Full-screen help, edit/import/rename
 commands and save-as are omitted, with diagnostics retained for unavailable
 commands. Saving/quitting the startup file remains supported. Other formats do not
@@ -52,11 +52,12 @@ define `VI_TINY` and retain their existing feature set.
 
 `edit.c` and `window.c` have terminal/OS-specific objects; the DOS 1 formats
 share their BIOS objects. `cmdline.c`, `save.c` and `keyboard.c` have CP/M/DOS
-objects. Other C objects are shared except `main.c`, which has a separate
-`VI_DOS1_COM` object selecting its private `FILELENG`. The external adapter
-reports the matching yank capacity at runtime.
+objects. Other C objects are shared. `VI_YANK_CAPACITY` (`yankmem.h`) is the one
+definition of the editing and yank limit; `main.c` sizes `FILELENG` from it
+and the external adapter reports the same capacity at runtime.
 
-`__CPM86__` selects CP/M behavior; `__PCDOS__` identifies DOS 11/20.
+`-target=cpm86` defines `__CPM86__`; `-target=dos1`/`dos2` define `__MSDOS__`
+as 1/2.
 `__VTCMD__` selects escape-code output with `__VT52__` or `__VT100__`;
 `__PCBIOS__` selects BIOS output and legacy BIOS keyboard input.
 Concurrent CP/M keyboard handling overrides that legacy input choice.
@@ -70,7 +71,8 @@ the same temporary directory concurrently.
 
 All builds use small code/data compilation. DOS EXEs have separate code/data
 segments; DOS 1 COM shares a 64 KiB window for code, data, heap and stack.
-The reduced COM capacity deliberately leaves additional headroom.
+The reduced COM capacity (19,456 bytes, a multiple of the 128-byte record)
+is what leaves the tested 4 KiB of spare heap beside code, data and stack.
 
 | Platform | External memory | Source/reservation |
 |---|---:|---|
@@ -191,10 +193,13 @@ Returned strings remain valid until a mode change. No string literal is mutated.
 This changes display text, not the underlying file.
 Tabs and other expanded bytes can cross display rows. Delayed wrapping avoids
 consuming an extra row for a newline immediately after a full row.
-`cursupdate()` scrolls only far enough to reveal the final cursor position;
-it scans the visible prefix for screen coordinates. Logical-column accounting
-sums widths in one backward pass to the preceding newline, without first
-finding that newline and rescanning forward. No column cache needs invalidation.
+A tab advances to the next multiple of `VI_TAB` (8) columns of its line:
+`VI_WIDTH(c, column)` is the one width rule, used by the frame builder, the
+cursor calculation, `coladvance()` and `vi_line_column()`. A scan that starts
+inside a line asks `vi_line_column()` for its column only when it meets a tab.
+`cursupdate()` scrolls only far enough to reveal the final cursor position:
+it advances the top by the whole excess in one pass, then measures again.
+No column cache needs invalidation.
 
 Search still visits candidate starts in the original wrapped forward/backward
 order. It checks the first pattern byte and the first different pattern byte
@@ -207,6 +212,16 @@ cells into runs. Runs are positive-length, stay within one row and exclude
 C0 controls. Control bytes and leading colored `~` use the legacy single-byte
 path. Desired/real screen rows are updated consistently; the status row is
 never part of the document diff.
+
+Before the cell diff, `scrollrows()` checks whether the changed rows are the
+displayed rows moved up or down by k (also trying the region one row below
+the first change, for an edited line followed by moved text). If so it calls
+`windscroll()`, moves the rows in the real image and leaves only the vacated
+rows to the diff. `windscroll()` may decline (returns 0, screen untouched)
+when repainting is cheaper on that console; the diff then repaints.
+Backends: INT 10h AH=06h/07h (BIOS), DECSTBM plus index/reverse index (VT100),
+delete-line/insert-line pairs (VT52; one line at most on DOS Plus).
+`windclreol()` clears the command line instead of writing a row of blanks.
 
 BIOS runs use INT 10h/AH=0Ah, coalescing repeated characters with CX and preserving
 cell attributes. Set the page-zero BIOS cursor word at `0040:0050` before
@@ -251,7 +266,11 @@ not assembly fragments; no dummy locals or access to C-private globals are used.
 | `yankcopy.asm` / `yankcpm.asm` / `yankd*.asm` | Segment copies and platform reservation/release |
 | `stevie.h` | Shared editor types, state and prototypes |
 
-All editor input goes through `vi_key_read()`/`vi_key_peek()`. The keyboard
+All editor input goes through `vi_key_read()`/`vi_key_peek()`. Read returns a
+byte or a `VI_KEY_*` code above 255 for arrows, Home, End, PgUp, PgDn and
+Insert: backends map scan codes or complete escape sequences to these codes,
+so no editor mode parses sequence bytes. VT decoding consumes a sequence only
+when its bytes are already waiting; a lone ESC stays Escape. The keyboard
 module selects the appropriate backend internally. Concurrent BDOS input uses
 function 6 with `DL=FDh`. The CP/M keyboard backend disables function-key
 expansion during initialization and restores it on exit.
@@ -262,8 +281,10 @@ is gated inside `vidcpm.asm` and never invoked on concurrent systems.
 
 ## Verification and remaining costs
 
-Host sanitizer tests exercise production functions and the real command parser;
-some harnesses still extract function bodies (M2). Standard string functions
+Host sanitizer tests exercise production functions and the real command parser.
+`test/test_host_editor.py` links the unmodified editor sources with a fake
+console and keyboard and checks them against an independent display model;
+the older harnesses still extract function bodies (M2). Standard string functions
 come from `<string.h>`; no local `strchr()` override remains.
 
 Native tests cover all six variants, full-capacity text/newline/binary files,
@@ -284,5 +305,6 @@ work remains linear in the scanned prefixes, and search still has
 O(n x pattern length) worst-case behavior; neither is a cache or algorithm rewrite.
 Disk buffering (P5) remains to be measured separately.
 Character-table compaction (S1) is complete. String insertion, line deletion and paste
-use bulk tail moves; file imports use bounded chunks. None requires committing to
+use bulk tail moves, as do counted `x`, `D`, `cc` and undo of an insertion
+(`delchars()`); file imports use bounded chunks. None requires committing to
 a gap-buffer rewrite. Measure separately before trading memory for speed.

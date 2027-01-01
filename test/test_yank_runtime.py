@@ -39,7 +39,7 @@ def main():
             for target_flag, adapter, output, capacity in (
                     ('-target=cpm86', 'yankcpm', 'yank.cmd', 42112),
                     ('-target=dos1', 'yankd11', 'yank11.exe', 42112),
-                    ('-target=dos1', 'yankd1c', 'yank11.com', 20480),
+                    ('-target=dos1', 'yankd1c', 'yank11.com', 19456),
                     ('-target=dos2', 'yankd20', 'yank.exe', 42112)):
                 if os.environ.get('VI_CPM86_ONLY') and target_flag != '-target=cpm86':
                     continue

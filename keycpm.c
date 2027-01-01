@@ -1,13 +1,13 @@
 /* Private CP/M console backend: setup, raw input and Concurrent key codes. */
 #include "keycpm.h"
+#include "keyboard.h"
 #include "oscpm.h"
 #include "sgtty.h"
 extern int bdos(int fn, int argument);
 extern void vi_key_idle(void);
 
-static int concurrent_keys, ansi_keys;
+static int concurrent_keys;
 static int classic_idle;
-static int pending_bracket, pending_key;
 
 #define GETCH_BUFLEN 64
 static char getch_buffer[GETCH_BUFLEN];
@@ -34,56 +34,17 @@ static int legacy_read(int wait) {
 }
 
 static int concurrent_read(void) {
-    int c;
-    int key = 0;
-    if (pending_bracket) {
-        pending_bracket = 0;
-        return '[';
-    }
-    if (pending_key) {
-        c = pending_key;
-        pending_key = 0;
-        return c;
-    }
+    static unsigned char codes[] = {0xC8, 0xD0, 0xCB, 0xCD, 0xC7,
+                                    0xCF, 0xC9, 0xD1, 0xD2};
+    int c, i;
     c = bdos(6, 253) & 255; /* OS wait: suspend until a character arrives. */
-    switch (c) {
-    case 0xC8:
-        key = 'A';
-        break;
-    case 0xD0:
-        key = 'B';
-        break;
-    case 0xCD:
-        key = 'C';
-        break;
-    case 0xCB:
-        key = 'D';
-        break;
-    case 0xC7:
-        key = 'H';
-        break;
-    case 0xC9:
-        key = 'I';
-        break;
-    case 0xD2:
-        key = 'L';
-        break;
-    case 0xCF:
-        return 26; /* End */
-    case 0xD1:
-        return 10; /* Page Down */
-    case 0xD3:
-        return 127; /* Delete */
-    }
-    if (key) {
-        pending_bracket = ansi_keys;
-        pending_key = key;
-        return 27;
-    }
-    return c;
+    for (i = 0; i < (int)sizeof codes; i++)
+        if (c == codes[i])
+            return VI_KEY_UP + i;
+    return c == 0xD3 ? 127 : c; /* Delete */
 }
 
-int vi_cpm_key_init(int ansi) {
+int vi_cpm_key_init(void) {
     unsigned identity;
     struct sgttyb stty;
     identity = vi_cpm_os_identity();
@@ -94,8 +55,7 @@ int vi_cpm_key_init(int ansi) {
      * as our input. CRMOD retains the runtime's LF-to-CRLF mapping. */
     stty.sg_flags = CRMOD | (concurrent_keys ? CBREAK : RAW);
     ioctl(0, TIOCSETP, &stty);
-    ansi_keys = ansi;
-    pending_bracket = pending_key = getch_size = getch_offset = 0;
+    getch_size = getch_offset = 0;
     if (concurrent_keys) {
         bdos(2, 27);
         bdos(2, '6');
@@ -110,13 +70,13 @@ void vi_cpm_key_close(void) {
     }
     concurrent_keys = 0;
     classic_idle = 0;
-    pending_bracket = pending_key = getch_size = getch_offset = 0;
+    getch_size = getch_offset = 0;
 }
 
 int vi_cpm_key_read(int wait) {
     if (!concurrent_keys)
         return legacy_read(wait);
-    if (!wait && !pending_bracket && !pending_key && !(bdos(11, 0) & 255))
+    if (!wait && !(bdos(11, 0) & 255))
         return -1;
     return concurrent_read();
 }

@@ -26,6 +26,11 @@
 #define UNCHANGED vi_changed = 0
 
 extern unsigned char vi_char_width[256];
+/* Display cells of byte c at line column col; a tab reaches the next stop. */
+#define VI_TAB 8
+#define VI_WIDTH(c, col)                                                       \
+    ((c) == '\t' ? VI_TAB - ((unsigned)(col) & (VI_TAB - 1))                   \
+                 : (unsigned)vi_char_width[c])
 
 extern int vi_state;
 extern int vi_rows;
@@ -50,7 +55,7 @@ extern char vi_redo_buff[CMDSIZE], vi_undo_buff[CMDSIZE], vi_ins_buff[CMDSIZE];
 extern char *vi_uncurs_char, *vi_ins_ptr;
 extern int vi_ninsert, vi_undel_chars;
 extern char vi_repl_buf[CMDSIZE];
-extern int vi_unrpl_chars;
+extern int vi_unrpl_chars, vi_unrpl_added;
 
 
 /* cmdline.c */
@@ -66,6 +71,8 @@ unsigned long vi_count_digit(unsigned long count, unsigned digit);
 char *nextline(char *curr);
 char *prevline(char *curr);
 char *coladvance(char *p, unsigned long col);
+/* Display column of p within its line. */
+unsigned long vi_line_column(char *p);
 char *strsave(char *string);
 /* Current filename is NULL or owned storage; copy before releasing aliases. */
 int vi_set_filename(char *name);
@@ -83,6 +90,8 @@ void putline(int k);
 void inschar(int c);
 void insstr(char *s);
 void delchar(void);
+/* Delete n bytes at the cursor with one tail move. */
+void delchars(unsigned n);
 int deleol(void);
 int delword(int deltrailing);
 void delline(unsigned nlines);
@@ -125,7 +134,15 @@ char *viversion(void);
 void windusage(void);
 void windinit(void);
 void windgoto(int r, int c);
+/* Restore the console without leaving the program. */
+void windclose(void);
 void windexit(int r);
+/* Blank from the cursor to the end of its row; the cursor does not move. */
+void windclreol(void);
+/* Move rows top..bottom up (lines > 0) or down, blanking the vacated rows.
+ * The cursor position is undefined afterwards. Returns 0, with the screen
+ * untouched, when repainting is cheaper on this console. */
+int windscroll(int top, int bottom, int lines);
 void windcursor(int on);
 void windcolor(int fg);
 void windcolorreset(void);
@@ -139,7 +156,6 @@ void beep(void);
 void windrefreshcursor(void);
 #if defined(__CPM86__)
 int cpm_version_below(int major, int minor);
-int cpm_version_31(void);
 #endif
 
 /* help.c */

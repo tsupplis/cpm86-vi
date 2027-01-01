@@ -23,7 +23,7 @@ static int change_remove, change_char;
 void normal(int c) {
     char *p, *q;
     int nchar;
-    unsigned n;
+    unsigned n, k;
 
     if (vi_renum > VI_COUNT_MAX) {
         /* Discard the rest of this command, not the next valid command. */
@@ -40,6 +40,7 @@ void normal(int c) {
         return;
     }
 
+    n = vi_renum == 0 ? 1U : (unsigned)vi_renum;
     switch (c) {
     case '\014':
         screenclear();
@@ -91,22 +92,27 @@ void normal(int c) {
             message("Mark is not set!");
         break;
     case 'l':
-        if (!oneright())
+        for (k = 0; k < n && oneright(); k++)
+            ;
+        if (k == 0)
             beep();
         break;
     case 'h':
-        if (!oneleft())
+        for (k = 0; k < n && oneleft(); k++)
+            ;
+        if (k == 0)
             beep();
         break;
     case 'k':
-        if (!oneup(1))
+        if (!oneup(n))
             beep();
         break;
     case 'j':
-        if (!onedown(1))
+        if (!onedown(n))
             beep();
         break;
     case 'b':
+      for (k = 0; k < n; k++) {
         /* If we're on the first character of a word, force */
         /* an initial backup. */
         if (!issepchar(*vi_curs_char) && vi_curs_char > vi_file_mem &&
@@ -131,8 +137,10 @@ void normal(int c) {
             if (issepchar(*vi_curs_char))
                 vi_curs_char++;
         }
+      }
         break;
     case 'w':
+      for (k = 0; k < n; k++) {
         if (issepchar(*vi_curs_char)) {
             /* If we're on a separator, we advance to */
             /* the next non-separator char. */
@@ -153,6 +161,7 @@ void normal(int c) {
             while (isspace(*vi_curs_char) && (vi_curs_char + 1) < vi_file_end)
                 vi_curs_char++;
         }
+      }
         break;
     case '$':
         while (oneright())
@@ -163,19 +172,29 @@ void normal(int c) {
         beginline();
         break;
     case 'x':
-        /* Can't do it if we're on a blank line.  (Actually it */
-        /* does work, but we want to match the real 'vi'...) */
-        if (*vi_curs_char == '\n')
+        /* Nothing to delete in an empty buffer or on a blank line. */
+        if (vi_curs_char >= vi_file_end || *vi_curs_char == '\n') {
             beep();
-        else {
-            addtobuff(vi_redo_buff, 'x', 0, 0, 0, 0, 0);
-            /* To undo it, we insert the same character back. */
-            resetundo();
-            addtobuff(vi_undo_buff, 'i', *vi_curs_char, '\033', 0, 0, 0);
-            vi_uncurs_char = vi_curs_char;
-            delchar();
-            updatescreen();
+            break;
         }
+        for (p = vi_curs_char; n > 0 && p < vi_file_end && *p != '\n'; p++)
+            n--;
+        n = vi_byte_span(vi_curs_char, p);
+        if (n > UNDO_LIMIT) {
+            message("Deletion too big for undo; command rejected!");
+            break;
+        }
+        sprintf(vi_redo_buff, "%ux", n);
+        /* To undo it, we insert the same characters back. */
+        resetundo();
+        q = vi_undo_buff;
+        *q++ = 'i';
+        memcpy(q, vi_curs_char, n);
+        q[n] = '\033';
+        q[n + 1] = '\0';
+        vi_uncurs_char = vi_curs_char;
+        delchars(n);
+        updatescreen();
         break;
     case 'a':
         /* Works just like an 'i'nsert on the next character. */
@@ -232,7 +251,6 @@ void normal(int c) {
         break;
     case 'd':
         nchar = vgetc();
-        n = (vi_renum == 0 ? 1 : vi_renum);
         switch (nchar) {
         case 'd':
             if (!yankline(n))
@@ -276,8 +294,9 @@ void normal(int c) {
             /* Go to the beginning of the line */
             beginline();
             /* delete everything but the newline */
-            while (vi_curs_char < vi_file_end && *vi_curs_char != '\n')
-                delchar();
+            for (p = vi_curs_char; p < vi_file_end && *p != '\n'; p++)
+                ;
+            delchars(vi_byte_span(vi_curs_char, p));
             startinsert("cc");
             updatescreen();
             break;
@@ -304,7 +323,6 @@ void normal(int c) {
         break;
     case '>':
         nchar = vgetc();
-        n = (vi_renum == 0 ? 1 : vi_renum);
         switch (nchar) {
         case '>':
             tabinout(0, n);
@@ -316,7 +334,6 @@ void normal(int c) {
         break;
     case '<':
         nchar = vgetc();
-        n = (vi_renum == 0 ? 1 : vi_renum);
         switch (nchar) {
         case '<':
             tabinout(1, n);
@@ -355,13 +372,19 @@ void normal(int c) {
         break;
     case 'r':
         nchar = vgetc();
+        if (nchar == '\033' || nchar > 255)
+            break; /* cancelled */
+        if (vi_curs_char >= vi_file_end) {
+            beep();
+            break;
+        }
         resetundo();
         if (nchar == '\n' || (!vi_binary && nchar == '\r')) {
             /* Replacing a char with a newline breaks the */
             /* line in two, and is special. */
             nchar = '\n'; /* convert \r to \n */
             /* Save stuff necessary to undo it, by joining */
-            vi_uncurs_char = vi_curs_char - 1;
+            vi_uncurs_char = vi_curs_char;
             addtobuff(vi_undo_buff, 'J', 'i', *vi_curs_char, '\033', 0, 0);
             /* Change current character. */
             *vi_curs_char = nchar;
@@ -391,7 +414,6 @@ void normal(int c) {
     case 'R':
         resetundo();
         vi_uncurs_char = vi_curs_char;
-        vi_unrpl_chars = 0;
         vi_state = REPLACE;
         break;
     case 'J':
@@ -418,17 +440,14 @@ void normal(int c) {
     case 'u':
         if (change_lines != 0) {
             undochange();
-        } else if (vi_unrpl_chars > 0) {
-            /* Undo Replace mode: restore original characters */
-            char *rp = vi_repl_buf;
-            int k = vi_unrpl_chars;
+        } else if (vi_unrpl_chars > 0 || vi_unrpl_added > 0) {
+            /* Undo Replace mode: restore the overwritten characters and
+             * remove those typed past the end of the line. */
+            memcpy(vi_uncurs_char, vi_repl_buf, (unsigned)vi_unrpl_chars);
+            vi_curs_char = vi_uncurs_char + vi_unrpl_chars;
+            delchars((unsigned)vi_unrpl_added);
             vi_curs_char = vi_uncurs_char;
-            while (k-- > 0) {
-                *vi_curs_char = *rp++;
-                vi_curs_char++;
-            }
-            vi_curs_char = vi_uncurs_char;
-            vi_unrpl_chars = 0;
+            vi_unrpl_chars = vi_unrpl_added = 0;
             vi_changed = vi_undo_changed;
             updatescreen();
         } else if (vi_uncurs_char != NULL && *vi_undo_buff != '\0') {
@@ -447,15 +466,13 @@ void normal(int c) {
             p = vi_undo_buff;
             q = vi_redo_buff;
             *p++ = *q++ = 'i';
-            while (vi_undel_chars-- > 0) {
-                *p++ = *q++ = *vi_curs_char;
-                delchar();
-            }
-            /* Finish constructing vi_uncurs_buf, and vi_uncurse_char */
-            /* is left unchanged. */
-            *p++ = *q++ = '\033';
-            *p = *q = '\0';
-            /* Undelchars has been reset to 0 */
+            n = (unsigned)vi_undel_chars;
+            memcpy(p, vi_curs_char, n);
+            memcpy(q, vi_curs_char, n);
+            p[n] = q[n] = '\033';
+            p[n + 1] = q[n + 1] = '\0';
+            delchars(n);
+            vi_undel_chars = 0;
             vi_changed = vi_undo_changed;
             updatescreen();
         } else {
@@ -464,7 +481,6 @@ void normal(int c) {
         break;
     case '~':
         /* Toggle case of [count] chars from cursor position */
-        n = (vi_renum == 0 ? 1 : vi_renum);
         if (*vi_curs_char != '\n') {
             resetundo();
             vi_uncurs_char = vi_curs_char;
@@ -621,6 +637,6 @@ void resetundo(void) {
     vi_undel_chars = 0;
     *vi_undo_buff = '\0';
     vi_uncurs_char = NULL;
-    vi_unrpl_chars = 0;
+    vi_unrpl_chars = vi_unrpl_added = 0;
     change_lines = 0;
 }

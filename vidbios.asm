@@ -205,5 +205,42 @@ vb_done:
     ret
 vi_bios_run_ endp
 
+    public vi_bios_scroll_
+vi_bios_scroll_ proc near
+    push bp
+    mov bp,sp
+    push bx
+    push cx
+    push dx
+    push si
+    push di
+    push ds
+    push es
+    mov ax,word ptr [bp+10]
+    mov ah,6
+    or al,al
+    jns vb_scroll
+    neg al
+    mov ah,7
+vb_scroll:
+    mov bh,7
+    mov ch,byte ptr [bp+4]
+    xor cl,cl
+    mov dh,byte ptr [bp+6]
+    mov dl,byte ptr [bp+8]
+    push bp
+    int 10h
+    pop bp
+    pop es
+    pop ds
+    pop di
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop bp
+    ret
+vi_bios_scroll_ endp
+
 codeseg ends
     end

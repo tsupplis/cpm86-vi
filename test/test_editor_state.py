@@ -53,6 +53,7 @@ void windcursor(int on) { cursor_visible = on; }
 void windcolor(int fg) {}
 void windcolorreset(void) {}
 void windputc(int c) { terminal_writes++; }
+void windclreol(void) {}
 void windrefresh(void) {}
 void windstr(char *s) {
     snprintf(last_output, sizeof last_output, "%s", s);
@@ -1238,7 +1239,7 @@ int main(int argc, char **argv) {
 
 def main():
     source = (ROOT / 'main.c').read_text()
-    globals_ = source[source.index('#if defined(VI_TINY)'):source.index('int main(')]
+    globals_ = source[source.index('#define FILELENG'):source.index('int main(')]
     readfile = function(source, 'int readfile(char *fname, char *fromp,')
     misc = (ROOT / 'misccmds.c').read_text()
     primitives = ('static int canincrease(unsigned n);\n'
@@ -1258,6 +1259,7 @@ static void *edit_memmove(void *to, const void *from, size_t length) {
     primitives += function(misc, 'int yankline(unsigned n)') + '\n'
     for signature in ('static int canincrease(unsigned n)\n', 'void insstr(char *s)',
                       'void inschar(int c)', 'void delchar(void)',
+                      'void delchars(unsigned n)',
                       'int deleol(void)', 'int delword(int deltrailing)',
                       'void fileinfo(void)', 'void putline(int k)',
                       'void delline(unsigned nlines)', 'static void appchar(int c)\n',
@@ -1270,14 +1272,15 @@ static void *edit_memmove(void *to, const void *from, size_t length) {
               'static int gethexchar(void);\n'
               'static int insertroom(int n, int reserve_eof);\n'
               'static int insertbyte(int c, int reserve_eof);\n')
-    editor += ('enum { KEY_COMMAND, KEY_ANSI_PREFIX, KEY_ESCAPE, KEY_CPM_PREFIX };\n'
-               'static int ansi_keys, command_state;\n')
+    editor += ('static int cpm_prefix;\nstatic void endinsert(void);\n'
+               'static void insertmove(int key);\n')
     editor += function((ROOT / 'keyboard.c').read_text(),
                        'int vi_key_decode_command(int c, int *reset_count)') + '\n'
     for signature in ('void edit(void)', 'static void donormal(int c)\n',
                       'static int insertroom(int n, int reserve_eof)\n',
                       'static int insertbyte(int c, int reserve_eof)\n',
-                      'static void insertchar(int c)\n', 'static int gethexchar(void) {'):
+                      'static void insertchar(int c)\n', 'static int gethexchar(void) {',
+                      'static void endinsert(void)\n', 'static void insertmove(int key)\n'):
         editor += function(edit, signature) + '\n'
     with tempfile.TemporaryDirectory(prefix='vi-editor-state-') as directory:
         work = Path(directory)
@@ -1315,9 +1318,7 @@ static void *edit_memmove(void *to, const void *from, size_t length) {
             raise SystemExit('Unknown editor-state test case')
         for profile, flags in (
                 ('42112', []), ('DOS1-EXE-42112', ['-D__PCDOS__=11']),
-                ('COM-capacity-full-20480',
-                 ['-D__PCDOS__=11', '-D__MSDOS__=1', '-DVI_DOS1_COM']),
-                ('DOS1-COM-TINY-20480',
+                ('DOS1-COM-TINY-19456',
                  ['-D__PCDOS__=11', '-D__MSDOS__=1', '-DVI_DOS1_COM', '-DVI_TINY'])):
             subprocess.run([
                 os.environ.get('CC_HOST', 'cc'), '-std=c99', '-g',

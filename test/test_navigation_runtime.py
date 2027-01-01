@@ -79,18 +79,31 @@ static char *reference_backward(char *str)
     return NULL;
 }
 
+/* Tab stops every 8 columns of the logical line; other widths from the table. */
+static int reference_width(int c, unsigned long column)
+{
+    c &= 255;
+    return c == '\t' ? 8 - (int)(column % 8) : vi_char_width[c];
+}
+
 static void reference_cursor_position(void)
 {
     char *p;
     int c, n;
+    unsigned long line = 0;
     vi_curs_row = vi_curs_col = vi_curs_vcol = 0;
+    p = vi_top_char;
+    while (p > vi_file_mem && p[-1] != '\n') p--;
+    for (; p < vi_top_char; p++) line += reference_width(*p, line);
     for (p = vi_top_char; p < vi_curs_char; p++) {
         c = (unsigned char)*p;
         if (c == '\n') {
             vi_curs_row++;
             vi_curs_col = 0;
+            line = 0;
         } else {
-            n = vi_char_width[c];
+            n = reference_width(c, line);
+            line += n;
             while (n-- > 0) {
                 if (vi_curs_col == vi_columns) {
                     vi_curs_row++;
@@ -110,15 +123,17 @@ static void reference_cursor_position(void)
     }
     p = vi_curs_char;
     while (p > vi_file_mem && p[-1] != '\n') p--;
-    while (p < vi_curs_char)
-        vi_curs_vcol += vi_char_width[(unsigned char)*p++];
+    while (p < vi_curs_char) {
+        vi_curs_vcol += reference_width(*p, vi_curs_vcol);
+        p++;
+    }
 }
 
 static void parity(void)
 {
     static char *patterns[] = {
         "", "a", "b", "aaaaab", "abaaa", "aba", "aa", "abab",
-        "baaaaa", "\377a", "\001", "\r\n", "aaaaaaaaa"
+        "baaaaa", "\377a", "\001", "\r\n", "aaaaaaaaa", "a\tb", "\t"
     };
     unsigned trial, length, i, j, position, top;
     unsigned long random = 17, row, column;
@@ -237,7 +252,7 @@ static void columns(void) {
     CHECK(coladvance(vi_file_mem, 5UL) == vi_file_mem + 1);
     CHECK(coladvance(vi_file_mem, 6UL) == vi_file_mem + 2);
     CHECK(coladvance(vi_file_mem, 7UL) == vi_file_mem + 2);
-    CHECK(coladvance(vi_file_mem, 14UL) == vi_file_mem + 3);
+    CHECK(coladvance(vi_file_mem, 8UL) == vi_file_mem + 3);
     CHECK(coladvance(vi_file_mem, 100000UL) == vi_file_mem + 3);
     memcpy(vi_file_mem, "a\nlast", 6);
     vi_file_end = vi_file_mem + 6;
@@ -297,7 +312,8 @@ def main():
     source = HARNESS
     for name, signatures in (
             ('linefunc.c', ('unsigned vi_byte_span(', 'unsigned long vi_count_digit(',
-                            'char *nextline(', 'char *prevline(', 'char *coladvance(',
+                            'char *nextline(', 'char *prevline(',
+                            'unsigned long vi_line_column(', 'char *coladvance(',
                             'static char *fwdsearch(char *str)\n',
                             'static char *bcksearch(char *str)\n')),
             ('misccmds.c', ('unsigned long cntlines(', 'void fileinfo(', 'void gotoline(')),

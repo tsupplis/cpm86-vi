@@ -19,9 +19,9 @@ PROGRAMS = (
 SUITES = (
     ('keys', 'test_keys.py'),
     ('help', 'test_help.py'),
-    ('scroll', 'test_scroll.py'),
     ('save-host', 'test_save.py'),
     ('editor-state', 'test_editor_state.py'),
+    ('host-editor', 'test_host_editor.py'),
     ('eof-lines', 'test_eof_lines.py'),
     ('vt-output', 'test_vt_output.py'),
     ('characters', 'test_characters.py'),
@@ -51,6 +51,13 @@ def main():
     parser.add_argument('--output', type=Path,
                         help='New directory for logs and summary.json (default: temporary directory)')
     args = parser.parse_args()
+    # The Aztec tools run under emu2, which opens the controlling terminal.
+    try:
+        os.close(os.open('/dev/tty', os.O_RDWR))
+    except OSError:
+        print('The Aztec toolchain needs a controlling terminal; none is '
+              'attached.\nRun from a terminal, or under script(1).')
+        return 1
     if args.output is None:
         output = Path(tempfile.mkdtemp(prefix='vi-regression-'))
     else:

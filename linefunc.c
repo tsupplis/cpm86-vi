@@ -99,16 +99,30 @@ char *coladvance(char *p, unsigned long col) {
     char *start = p;
     unsigned width;
 
+    unsigned long at = 0;
+
     while (p < vi_file_end && *p != '\n' && col > 0) {
-        width = vi_char_width[(unsigned char)*p];
+        width = VI_WIDTH((unsigned char)*p, at);
         if (col < width)
             break;
         col -= width;
+        at += width;
         p++;
     }
     if (p > start && (p == vi_file_end || *p == '\n'))
         p--;
     return (p);
+}
+
+unsigned long vi_line_column(char *p) {
+    char *q = p;
+    unsigned long col = 0;
+
+    while (q > vi_file_mem && q[-1] != '\n')
+        q--;
+    for (; q < p; q++)
+        col += VI_WIDTH((unsigned char)*q, col);
+    return col;
 }
 
 static char *alloc(unsigned size) {

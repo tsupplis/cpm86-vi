@@ -205,6 +205,9 @@ const char *vi_save_file(const char *name, const char *start, const char *end,
     if (fclose(f) == EOF)
         failed = 1;
     if (failed) {
+        /* Partial output has no value: the buffer is still in memory. */
+        unlink(existing ? temp : name);
+        temp[0] = 0;
         error = "Write/resize/close failed; buffer not saved!";
         goto done;
     }

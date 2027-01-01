@@ -7,4 +7,6 @@ void vi_bios_clear(int bottom_row);
 void vi_bios_putc(int row, int column, int byte);
 void vi_bios_run(const char *text, unsigned length,
                  int row, int column, int columns);
+/* AH=06h (lines > 0, up) or AH=07h (down) on rows top..bottom. */
+void vi_bios_scroll(int top, int bottom, int right, int lines);
 #endif

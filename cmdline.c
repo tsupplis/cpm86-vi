@@ -38,6 +38,8 @@ void readcmdline(int firstc) /* either ':', '/', or '?' */
             updatescreen();
             return;
         }
+        if (c > 255)
+            continue; /* navigation keys do not edit the command line */
         if (c == '\b' || c == '\177') {
             if (p > buff) {
                 p--;
@@ -288,17 +290,11 @@ void readcmdline(int firstc) /* either ':', '/', or '?' */
 static void badcmd(void) { message("Unrecognized command"); }
 
 static void gotocmd(int clr, int fresh, int firstc) {
-    int n;
-
     windcursor(0);
     windgoto(vi_rows - 1, 0);
     windcolor(2);
-    if (clr) {
-        /* clear the line */
-        for (n = 0; n < (vi_columns - 1); n++)
-            windputc(' ');
-        windgoto(vi_rows - 1, 0);
-    }
+    if (clr)
+        windclreol();
     if (firstc)
         windputc(firstc);
     if (fresh) {

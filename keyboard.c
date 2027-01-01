@@ -1,42 +1,33 @@
-/* Keyboard boundary: platform input, buffering and command-key decoding. */
+/* Keyboard boundary: platform input, key decoding and command-key mapping. */
 #include "keyboard.h"
 #ifdef __MSDOS__
 #define __PCBIOS__
+extern void vi_key_idle(void);
 #endif
 #ifdef __CPM86__
 #include "keycpm.h"
 #endif
 
 static int concurrent_keys;
-static int ansi_keys;
 static int peeked = -1;
-enum { KEY_COMMAND, KEY_ANSI_PREFIX, KEY_ESCAPE, KEY_CPM_PREFIX };
-static int command_state;
+static int cpm_prefix;
 static void (*wait_hook)(void);
 
 #if defined(__PCBIOS__)
 
-/* One pending byte, for the second half of a synthesized ESC sequence. */
-static int pending = -1;
-
 #include "keybios.h"
 
-static int getch(int wait) {
-    static char scans[] = "\110\120\115\113\107\111\122\121\117\123";
-    static char translated[] = "ABCDHIL\n\032\177";
+static int source(int wait) {
+    static char scans[] = "\110\120\113\115\107\117\111\121\122";
     int c, al, ah;
 
-    if (pending >= 0) {
-        c = pending;
-        pending = -1;
-        return c;
-    }
     for (;;) {
         /* Don't block in INT 16h: CP/M-86's background clock/status
          * update can reposition the BIOS cursor while we're blocked,
          * with no chance for us to correct it until a key arrives.
          * Poll instead, refreshing the cursor on each iteration. Classic
-         * CP/M-86 idles until a keyboard/timer interrupt between polls. */
+         * CP/M-86 and DOS idle until a keyboard/timer interrupt between
+         * polls. */
         while (!vi_bios_key_ready()) {
             if (!wait)
                 return -1;
@@ -44,6 +35,8 @@ static int getch(int wait) {
                 (*wait_hook)();
 #ifdef __CPM86__
             vi_cpm_key_idle();
+#else
+            vi_key_idle();
 #endif
         }
         c = vi_bios_key_read();
@@ -52,38 +45,86 @@ static int getch(int wait) {
         if (al != 0)
             return al;
         /* Extended key: no ASCII, decode the BIOS scan code in AH. */
-        for (al = 0; al < 10; al++) {
-            if (ah != (unsigned char)scans[al])
-                continue;
-            c = translated[al];
-            if (al >= 7)
-                return c;
-            pending = c;
-            return 27;
-        }
+        if (ah == 0x53)
+            return 127; /* Delete */
+        for (al = 0; al < 9; al++)
+            if (ah == (unsigned char)scans[al])
+                return VI_KEY_UP + al;
     }
 }
 
 #elif defined(__VTCMD__)
 
-static int getch(int wait) { return vi_cpm_key_read(wait); }
+static int source(int wait) { return vi_cpm_key_read(wait); }
 
 #endif /* __PCBIOS__ / __VTCMD__ */
 
-void vi_key_init(void (*on_wait)(void)) {
+#if defined(__VTCMD__)
+/* Bytes read ahead while testing for an escape sequence, oldest first. */
+static int ahead[3], ahead_count;
+
+static int take(int wait) {
+    int c;
+    if (!ahead_count)
+        return source(wait);
+    c = ahead[0];
+    ahead[0] = ahead[1];
+    ahead[1] = ahead[2];
+    ahead_count--;
+    return c;
+}
+
+static void unread(int c) {
+    ahead[2] = ahead[1];
+    ahead[1] = ahead[0];
+    ahead[0] = c;
+    ahead_count++;
+}
+
+static int sequence_key(int c) {
+    static char finals[] = "ABDCH\0I\0L"; /* VI_KEY_UP order; no End/PgDn */
+    int i;
+    for (i = 0; i < 9; i++)
+        if (c > 0 && c == finals[i])
+            return VI_KEY_UP + i;
+    return 0;
+}
+
+/* The console delivers a key's whole sequence at once, so an ESC with
+ * nothing already waiting behind it is the ESC key. */
+static int next_key(int wait) {
+    int c, d, e = -1, key;
+
+    c = take(wait);
+    if (c != 27 || concurrent_keys)
+        return c;
+    if ((d = take(0)) < 0)
+        return c;
 #if defined(__VT100__)
-    ansi_keys = 1;
+    if (d == '[' && (e = take(0)) >= 0 && (key = sequence_key(e)) != 0)
+        return key;
+    if (e >= 0)
+        unread(e);
 #else
-    ansi_keys = 0;
+    if ((key = sequence_key(d)) != 0)
+        return key;
 #endif
+    unread(d);
+    return c;
+}
+#else
+#define next_key source
+#endif
+
+void vi_key_init(void (*on_wait)(void)) {
 #ifdef __CPM86__
-    concurrent_keys = vi_cpm_key_init(ansi_keys);
+    concurrent_keys = vi_cpm_key_init();
 #endif
     wait_hook = on_wait;
     peeked = -1;
-    command_state = 0;
-#if defined(__PCBIOS__)
-    pending = -1;
+    cpm_prefix = 0;
+#if defined(__VTCMD__)
+    ahead_count = 0;
 #endif
 }
 
@@ -92,7 +133,7 @@ void vi_key_close(void) {
     vi_cpm_key_close();
 #endif
     concurrent_keys = 0;
-    command_state = 0;
+    cpm_prefix = 0;
     peeked = -1;
     wait_hook = 0;
 }
@@ -104,79 +145,53 @@ int vi_key_read(void) {
         peeked = -1;
         return c;
     }
-#ifdef __CPM86__
+#if defined(__CPM86__) && defined(__PCBIOS__)
     if (concurrent_keys)
         return vi_cpm_key_read(1);
 #endif
-    return getch(1);
+    return next_key(1);
 }
 
 int vi_key_peek(void) {
     if (peeked >= 0)
         return peeked;
-#ifdef __CPM86__
+#if defined(__CPM86__) && defined(__PCBIOS__)
     if (concurrent_keys)
         peeked = vi_cpm_key_read(0);
     else
 #endif
-        peeked = getch(0);
+        peeked = next_key(0);
     return peeked;
 }
 
-/* Normal-mode decoding also sees replayed command bytes. Prefixes are
- * retained here, not in the editor state machine. Insert/literal input
- * continues to receive unmodified bytes through vi_key_read(). */
-int vi_key_decode_command(int c, int *reset_count) {
-    int state = command_state;
-    command_state = 0;
-    *reset_count = 0;
-    if (state == KEY_ANSI_PREFIX) { /* ANSI ESC [ */
-        if (c == '[') {
-            *reset_count = 1;
-            command_state = KEY_ESCAPE;
-            return -1;
-        }
-    } else if (state == KEY_ESCAPE) { /* Navigation final byte */
-        *reset_count = 1;
-        switch (c) {
-        case 'A':
-            return 'k';
-        case 'B':
-            return 'j';
-        case 'C':
-            return 'l';
-        case 'D':
-            return 'h';
-        case 'H':
-            return '0';
-        case 'I':
-            return 02;
-        }
-        *reset_count = 0;
-    } else if (state == KEY_CPM_PREFIX) { /* CP/M Ctrl-Q prefix */
+/* Normal-mode mapping also sees replayed command bytes. Insert/literal
+ * input receives vi_key_read() results unmapped. */
+int vi_key_decode_command(int c, int *navigation) {
+    static char commands[] = "kjhl0$\002\006";
+    int prefix = cpm_prefix;
+
+    cpm_prefix = 0;
+    *navigation = 1;
+    if (c >= VI_KEY_UP)
+        return c <= VI_KEY_PGDN ? commands[c - VI_KEY_UP] : -1;
+    if (c == 26 || c == 10) /* IBM CP/M-86 console End and PgDn */
+        return c == 26 ? '$' : 06;
+    *navigation = 0;
+#ifdef __CPM86__
+    if (prefix) { /* CP/M Ctrl-Q prefix */
         if (c == 'E')
             return '0';
         if (c == 'X')
             return '$';
         return -1;
     }
-    if (c == 27) {
-        command_state = ansi_keys ? KEY_ANSI_PREFIX : KEY_ESCAPE;
-        return -1;
-    }
-    /* Unknown escape tails remain ordinary commands, as before. */
-    if (state)
-        return c;
-#ifdef __CPM86__
     if (c == 0x11) {
-        command_state = KEY_CPM_PREFIX;
+        cpm_prefix = 1;
         return -1;
     }
     switch (c) {
     case 0x13:
         return 'h';
-    case 0x04:
-        return 'l';
     case 0x05:
         return 'k';
     case 0x18:
@@ -187,9 +202,5 @@ int vi_key_decode_command(int c, int *reset_count) {
         return 02;
     }
 #endif
-    if (c == 26 || c == 10) {
-        *reset_count = 1;
-        return c == 26 ? '$' : 06;
-    }
     return c;
 }

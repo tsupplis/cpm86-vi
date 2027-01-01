@@ -13,21 +13,22 @@
 
 static void filetonext(void);
 static void nexttoscreen(void);
+static int rowsequal(int next_row, int real_row);
+static int rowsmoved(int top, int bottom, int k, int up);
+static void scrollrows(void);
 static void filealloc(void);
 static void screenalloc(void);
 static void screenerror(void);
 
-#if defined(VI_TINY) && defined(__MSDOS__) && __MSDOS__ == 1
-#define FILELENG 20480U
-#else
-#define FILELENG 42112U
-#endif
+/* The editing buffer matches the external yank region. */
+#define FILELENG VI_YANK_CAPACITY
 
 int vi_rows;    /* Number of Rows and Columns */
 int vi_columns; /* in the current window. */
 
 static char screen_line[VI_SCREEN_MAX_COLUMNS];
 static char screen_previous[VI_SCREEN_MAX_COLUMNS];
+static char row_changed[VI_SCREEN_MAX_ROWS]; /* desired row != displayed */
 
 char *vi_file_name = NULL; /* Current file name */
 
@@ -93,9 +94,10 @@ char *vi_ins_ptr = NULL;
 
 char vi_repl_buf[CMDSIZE]; /* Original chars saved during Replace mode. */
 int vi_unrpl_chars = 0;    /* Number of chars to restore on undo. */
+int vi_unrpl_added = 0;    /* Number of chars Replace mode inserted. */
 
 int main(int argc, char **argv) {
-    int mode = 16;
+    int mode = 16, status;
 
     while (argc > 1 && argv[1][0] == '-') {
         switch (argv[1][1]) {
@@ -131,32 +133,6 @@ int main(int argc, char **argv) {
         return 1;
     }
 
-#if defined(__CPM86__)
-    /* On CP/M-86 the filename may be prefixed with a user-area number,
-     * e.g. "4/B:FOO.TXT" or "4/FOO.TXT".  The C runtime's fopen() can
-     * handle that prefix for a single open, but it does NOT permanently
-     * change the current user area — so a later writeit() call on the
-     * same string may land in the wrong area (typically user 0).  Parse
-     * and strip the prefix here, issue one bdos(32,n) to set the user
-     * area for the entire session, and keep only the bare name in
-     * vi_file_name so every subsequent fopen() sees a clean path. */
-    {
-        char *p = argv[1];
-        int unum = 0;
-        int has_user = 0;
-        while (*p >= '0' && *p <= '9') {
-            unum = unum * 10 + (*p - '0');
-            p++;
-            has_user = 1;
-        }
-        if (has_user && *p == '/') {
-            p++;            /* skip the '/' */
-            bdos(32, unum); /* Set User Code for the session */
-            argv[1] = p;    /* point past the user prefix     */
-        }
-    }
-#endif
-
     if (atexit(vi_key_close) != 0) {
         fputs("Unable to register keyboard cleanup!\n", stderr);
         return 1;
@@ -191,7 +167,14 @@ int main(int argc, char **argv) {
     screenclear();
 
     vi_file_end = vi_file_mem;
-    if (readfile(vi_file_name, vi_file_end, 0) == 1)
+    status = readfile(vi_file_name, vi_file_end, 0);
+    if (status < 0) {
+        /* Never present an unloaded file as an empty buffer to save. */
+        windclose();
+        fputs("File too long or unreadable; nothing loaded.\n", stderr);
+        return 1;
+    }
+    if (status == 1)
         filemess("[New File]");
     vi_top_char = vi_curs_char = vi_file_mem;
 
@@ -208,6 +191,13 @@ int main(int argc, char **argv) {
  * stuff from Filemem to Nextscreen, and update Botchar.
  */
 
+/* Blank screen_line from col to the right edge and store it as desired row. */
+static void padrow(int row, int col) {
+    memset(screen_line + col, ' ', (unsigned)(vi_columns - col));
+    if (!vi_screen_store(VI_SCREEN_NEXT, row, screen_line))
+        screenerror();
+}
+
 static void filetonext(void) {
     int row, col;
     unsigned position = 0, endscreen;
@@ -217,6 +207,9 @@ static void filetonext(void) {
     int nextra = 0;
     int c;
     int n;
+    unsigned lcol = 0; /* line column; only its tab-stop phase matters */
+    /* A tab needs its line column; find it only when a tab appears. */
+    int known = vi_top_char == vi_file_mem || vi_top_char[-1] == '\n';
 
     /* The number of rows shown is Rows-1. */
     /* The last line is the status/command line. */
@@ -240,7 +233,21 @@ static void filetonext(void) {
             /* when getting a character from the file, we */
             /* may have to turn it into something else on */
             /* the way to putting it into 'Nextscreen'. */
-            if ((n = vi_char_width[c]) > 1) {
+            if (c == '\t' && !known) {
+                lcol = (unsigned)vi_line_column(lastmemp);
+                known = 1;
+            }
+            n = VI_WIDTH(c, lcol);
+            lcol += n;
+            if (c == '\n') {
+                lcol = 0;
+                known = 1;
+            } else if (c == '\t') {
+                /* blanks up to the next tab stop */
+                for (nextra = 0; nextra < n - 1; nextra++)
+                    extra[nextra] = ' ';
+                c = ' ';
+            } else if (n > 1) {
                 const char *p;
                 nextra = 0;
                 p = vi_char_text((unsigned char)c);
@@ -252,11 +259,8 @@ static void filetonext(void) {
         }
 
         if (c == '\n') {
-            if (col < vi_columns) {
-                memset(screen_line + col, ' ', (unsigned)(vi_columns - col));
-                if (!vi_screen_store(VI_SCREEN_NEXT, row, screen_line))
-                    screenerror();
-            }
+            if (col < vi_columns)
+                padrow(row, col);
             row++;
             position = row * vi_columns;
             col = 0;
@@ -270,9 +274,8 @@ static void filetonext(void) {
         screen_line[col] = c;
         position++;
         col++;
-        if (col == vi_columns &&
-            !vi_screen_store(VI_SCREEN_NEXT, row, screen_line))
-            screenerror();
+        if (col == vi_columns)
+            padrow(row, col);
     }
     /* If we stopped before finishing the current file character,
      * Botchar is where that character began, else memp. */
@@ -282,25 +285,16 @@ static void filetonext(void) {
         vi_bot_char = memp;
 
     if (col != 0) {
-        if (col < vi_columns) {
-            memset(screen_line + col, ' ', (unsigned)(vi_columns - col));
-            if (!vi_screen_store(VI_SCREEN_NEXT, row, screen_line))
-                screenerror();
-        }
+        if (col < vi_columns)
+            padrow(row, col);
         row++;
     } else if (vi_file_end == vi_file_mem && vi_state == INSERT) {
-        memset(screen_line, ' ', (unsigned)vi_columns);
-        if (!vi_screen_store(VI_SCREEN_NEXT, 0, screen_line))
-            screenerror();
+        padrow(0, 0);
         row = 1;
     }
-    memset(screen_line, ' ', (unsigned)vi_columns);
     screen_line[0] = '~';
-    while (row < vi_rows - 1) {
-        if (!vi_screen_store(VI_SCREEN_NEXT, row, screen_line))
-            screenerror();
-        row++;
-    }
+    for (; row < vi_rows - 1; row++)
+        padrow(row, 1);
 }
 
 /*
@@ -310,12 +304,68 @@ static void filetonext(void) {
  * to avoid unnecessary output.
  */
 
+static int rowsequal(int next_row, int real_row) {
+    if (!vi_screen_load(VI_SCREEN_NEXT, next_row, screen_line) ||
+        !vi_screen_load(VI_SCREEN_REAL, real_row, screen_previous))
+        screenerror();
+    return memcmp(screen_line, screen_previous, (unsigned)vi_columns) == 0;
+}
+
+/* Do desired rows top..bottom equal the displayed ones moved by k rows? */
+static int rowsmoved(int top, int bottom, int k, int up) {
+    int row;
+
+    for (row = top; row + k <= bottom; row++)
+        if (!(up ? rowsequal(row, row + k) : rowsequal(row + k, row)))
+            return 0;
+    return 1;
+}
+
+/* When the changed rows are the displayed ones moved up or down (a viewport
+ * scroll, or lines inserted/deleted above them), move them on the console
+ * and in the real image, leaving only the new rows to the cell diff. */
+static void scrollrows(void) {
+    int top, bottom, first, k, row, from, up = 0;
+
+    for (top = 0; top < vi_rows - 1 && !row_changed[top]; top++)
+        ;
+    for (bottom = vi_rows - 2; bottom > top && !row_changed[bottom]; bottom--)
+        ;
+    /* The first changed row may be the edited line itself: also try below
+     * it. Keep at least two displayed rows, or repainting is as cheap. */
+    for (first = top; first <= top + 1; first++)
+        for (k = 1; k < bottom - first; k++)
+            for (up = 1; up >= 0; up--)
+                if (rowsmoved(first, bottom, k, up))
+                    goto found;
+    return;
+found:
+    if (!windscroll(first, bottom, up ? k : -k))
+        return; /* not worth it on this console: repaint */
+    for (row = up ? first : bottom; row >= first && row <= bottom;
+         row += up ? 1 : -1) {
+        from = up ? row + k : row - k;
+        if (from < first || from > bottom)
+            memset(screen_previous, ' ', (unsigned)vi_columns);
+        else if (!vi_screen_load(VI_SCREEN_REAL, from, screen_previous))
+            screenerror();
+        if (!vi_screen_store(VI_SCREEN_REAL, row, screen_previous))
+            screenerror();
+        row_changed[row] = 1;
+    }
+}
+
 static void nexttoscreen(void) {
     char nc;
     int row, col, first, changed;
     int gorow = -1, gocol = -1;
 
+    for (row = 0; row < vi_rows - 1; row++)
+        row_changed[row] = !rowsequal(row, row);
+    scrollrows();
     for (row = 0; row < vi_rows - 1; row++) {
+        if (!row_changed[row])
+            continue;
         if (!vi_screen_load(VI_SCREEN_NEXT, row, screen_line) ||
             !vi_screen_load(VI_SCREEN_REAL, row, screen_previous))
             screenerror();

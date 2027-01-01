@@ -70,21 +70,14 @@ vicpbios.cmd: $(SHARED_OBJS) yankcpm.o cmdline.o savecp.o edit.o wincpbio.o keyc
 
 vicp52.cmd vicp100.cmd vicpbios.cmd: Makefile
 
-vid1bios.com: $(TINY_OBJS) keybios.o vidbios.o yankcopy.o yankd1c.o
+vid1bios.com: $(TINY_OBJS) keybios.o keywait.o vidbios.o yankcopy.o yankd1c.o
 	$(LD) $(DOS11_LDFLAGS) -o $@ $^
 
-vid1bios.exe: $(SHARED_OBJS) yankd11.o cmddos.o savedos.o edit.o wind1bio.o keydos.o keybios.o vidbios.o
+vid1bios.exe: $(SHARED_OBJS) yankd11.o cmddos.o savedos.o edit.o wind1bio.o keydos.o keybios.o keywait.o vidbios.o
 	$(LD) $(DOS11_LDFLAGS) -o $@ $^
 
-vid2bios.exe: $(SHARED_OBJS) yankd20.o cmddos.o savedos.o edit.o wind2bio.o keydos.o keybios.o vidbios.o
+vid2bios.exe: $(SHARED_OBJS) yankd20.o cmddos.o savedos.o edit.o wind2bio.o keydos.o keybios.o keywait.o vidbios.o
 	$(LD) $(DOS20_LDFLAGS) -o $@ $^
-
-# Scratch diagnostics for BIOS cursor positioning
-curstest.cmd: curstest.o wincpbio.o keycpbio.o keybios.o vidbios.o keycpm.o keywait.o vidcpm.o oscpm.o
-	$(LD) $(CPM86_LDFLAGS) -o $@ $(filter %.o,$^)
-
-curstest.com: curstestdos.o wind1bio.o keydos.o keybios.o vidbios.o
-	$(LD) $(DOS11_LDFLAGS) -o $@ $^
 
 # --------------------------------------------------------------------
 # Disk Images & Distribution
@@ -192,7 +185,7 @@ keydos.o: keyboard.c keyboard.h keybios.h
 keywait.o: keywait.asm
 	$(CC) -c -o $@ $<
 
-keycpm.o: keycpm.c keycpm.h oscpm.h
+keycpm.o: keycpm.c keycpm.h keyboard.h oscpm.h
 	$(CC) $(CFLAGS) -target=cpm86 -c -o $@ keycpm.c
 
 keybios.o: keybios.asm
@@ -233,15 +226,6 @@ yankd1c.o: yankd1c.asm yankd11.asm
 	$(CC) $(CFLAGS) -c -o $@ yankd1c.asm
 
 # --------------------------------------------------------------------
-# Compilation Rules: Diagnostic Objects
-# --------------------------------------------------------------------
-curstest.o: curstest.c
-	$(CC) $(CFLAGS) -c -o $@ curstest.c
-
-curstestdos.o: curstest.c
-	$(CC) $(CFLAGS) -target=dos1 -c -o $@ $^
-
-# --------------------------------------------------------------------
 # Compilation Rules: Tiny DOS 1 COM Objects
 # --------------------------------------------------------------------
 helpd1.o: help.c
@@ -271,7 +255,7 @@ main.o edit.o: keyboard.h
 main.o: save.h
 
 $(SHARED_OBJS) cmdline.o cmddos.o edit.o \
-wincp52.o wincp100.o wincpbio.o wind1bio.o wind2bio.o: stevie.h
+wincp52.o wincp100.o wincpbio.o wind1bio.o wind2bio.o: stevie.h yankmem.h
 
 wincp52.o wincp100.o wincpbio.o: vidcpm.h oscpm.h
 wincpbio.o wind1bio.o wind2bio.o: vidbios.h
@@ -284,7 +268,6 @@ clean:
 	$(RM) cpmtest.img dostest.img *.o gitver.h \
 	vicp52.cmd vicp100.cmd vicpbios.cmd \
 	vid1bios.com vid1bios.exe vid2bios.exe \
-	curstest.cmd curstest.com \
 	vi.zip disks.zip
 
 # --------------------------------------------------------------------
@@ -313,7 +296,7 @@ dosplustest: cpmtest.img
 # --------------------------------------------------------------------
 # Test Suite Targets
 # --------------------------------------------------------------------
-.PHONY: test-keys test-regression test-scroll test-save test-save-runtime \
+.PHONY: test-keys test-regression test-host-editor test-save test-save-runtime \
         test-save-pce test-editor-state test-buffer-runtime test-dos1-pce \
         test-display-pce test-display-compat test-vt-output test-vt-pce \
         test-perf-pce test-characters test-capacity-runtime test-io-runtime \
@@ -326,8 +309,8 @@ test-keys:
 test-regression:
 	python3 -B test/regression.py
 
-test-scroll:
-	python3 test/test_scroll.py
+test-host-editor:
+	python3 -B test/test_host_editor.py
 
 test-save:
 	python3 test/test_save.py

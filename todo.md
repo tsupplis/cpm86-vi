@@ -115,7 +115,7 @@ Checked items have completed their documented implementation and validation.
   **Result:** `m` sets the single mark; `'` returns to its exact character.
   A single near pointer is adjusted only for committed edits. Host parser and
   all native buffer profiles cover the mark, including large addresses and
-  preserved heap budgets. DOS 1 COM uses 20,480-byte editing/yank buffers;
+  preserved heap budgets. DOS 1 COM uses 19,456-byte editing/yank buffers;
   EXE/CP/M builds use 42,112 bytes. The complete regression passes.
 
 ## 4. Size reduction: one measured candidate
@@ -145,3 +145,7 @@ Checked items have completed their documented implementation and validation.
   Introduce narrow test entry points where existing tests parse function bodies.
   **Done when:** selected tests exercise production code directly without copying
   its implementation or enlarging production binaries.
+  **Progress:** `test/test_host_editor.py` links the unmodified sources with a
+  fake console/keyboard and replaced the extracted scroll test. Still
+  extracting: editor-state, keys, characters, navigation (runtime and perf),
+  yank-lengths, eof-lines, capacity and I/O runtime.

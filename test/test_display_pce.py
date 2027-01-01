@@ -92,7 +92,10 @@ def check(root, name, image, config, exitprog, program, video, ram=None, timing=
     assert len(cases) == 4, report
     before = after = 0
     for case, old_ticks, new_ticks, old_cursor, new_cursor, old_chars, new_chars in cases:
-        assert old_chars == new_chars, report
+        if case == '1':  # rows move up by one: scrolled, not rewritten
+            assert int(new_chars) < int(old_chars), report
+        else:
+            assert old_chars == new_chars, report
         if timing and case == '2':
             assert int(new_ticks) <= int(old_ticks) + 2, (
                 name, 'Single-cell regression beyond BIOS-tick quantization', report)

@@ -29,7 +29,8 @@ class Machine:
         self.fd, slave = pty.openpty()
         self.process = subprocess.Popen(
             [os.environ.get('PCE', 'pce-ibmpc'), '-c', str(directory / 'pce.cfg'), '-t', 'null', '-g', 'vga'],
-            cwd=directory, stdin=slave, stdout=slave, stderr=slave)
+            cwd=directory, stdin=slave, stdout=slave, stderr=slave,
+            env={**os.environ, 'TERM': 'dumb'})  # plain monitor prompt
         os.close(slave)
         try:
             self.wait()
@@ -65,7 +66,8 @@ class Machine:
     def type(self, text):
         for char in text:
             key = {':': '+shift semicolon -shift', '\n': 'return',
-                   ' ': 'space', '.': 'period', '=': 'equal'}.get(char, char)
+                   ' ': 'space', '.': 'period', '=': 'equal',
+                   '!': '+shift 1 -shift'}.get(char, char)
             self.command('key ' + key)
             self.command('c 80000')
 
@@ -125,6 +127,40 @@ def run(*args):
 def contents(raw):
     return raw.rstrip(b'\x1a\x00').replace(b'\r\n',b'\n')
 
+def scrolling(machine, program, system):
+    """Console scroll and line insert/delete on the real kernel; not saved.
+
+    Line 1 is "tello" and the line just below the first screenful "mello":
+    the rows they occupy show what the console did with each request.
+    """
+    rows = 24 if program.endswith('.cmd') else 25    # last row is the status
+    last = rows - 2                                   # last document row
+    def expect(step, first, final):
+        for _ in range(20):         # DOS Plus needs ~3M steps per VT52 line
+            machine.command('c 1000000')
+            shown = machine.screen().split('\n')
+            if program == 'vicp100.cmd':
+                return                                # VT52 fixture console
+            if shown[0].startswith(first) and shown[last].startswith(final) \
+                    and not shown[rows - 1].startswith(('jello', 'mello', 'tello')):
+                return
+        raise AssertionError((step, system, program, shown))
+    def keys(text):
+        for start in range(0, len(text), 4):          # stay within typeahead
+            machine.type(text[start:start + 4])
+            machine.command('c 1000000')
+    keys('yy' + 'p' * 30)
+    keys(':1\nrt:%d\nrm:1\n' % rows)
+    expect('top', 'tello', 'jello')
+    keys('j' * (rows - 1))
+    expect('scroll up', 'jello', 'mello')
+    keys('k' * (rows - 1))
+    expect('scroll down', 'tello', 'jello')
+    keys('dd')
+    expect('delete line', 'jello', 'mello')
+    keys('u')
+    expect('insert line', 'tello', 'jello')
+
 def pce_case(base, program, system):
     work=base/system;work.mkdir()
     dos1=system=='dos11'
@@ -169,7 +205,7 @@ def pce_case(base, program, system):
         machine.type(stem+' check.txt\n');machine.command('c 1000000')
         screen=machine.screen()
         if program != 'vicp100.cmd':
-            machine.until_screen('Normal Mode')
+            machine.until_screen(r'\[New File\]')
         else:
             machine.command('c 1000000')
         machine.type('i');machine.command('c 100000')
@@ -191,11 +227,12 @@ def pce_case(base, program, system):
         machine.type(stem+' check.txt\n');machine.command('c 1000000')
         screen=machine.screen().replace('\n','')
         if program != 'vicp100.cmd':
-            screen=machine.until_screen('Normal Mode')
+            screen=machine.until_screen('6 characters')
             assert 'jello' in screen, ('reopen',system,program,screen)
         else:
             machine.command('c 1000000')
-        machine.type(':q\n');machine.command('c 1000000')
+        scrolling(machine, program, system)
+        machine.type(':q!\n');machine.command('c 1000000')
         machine.until_screen(r'^B>\s*$')
     finally:machine.close()
     if fat:run('mcopy','-o','-i',work/'disk.img','::CHECK.TXT',work/'saved.txt')
@@ -203,7 +240,7 @@ def pce_case(base, program, system):
         run('python3',ROOT/'tools/pack_floppy_order.py','untwist',work/'disk.img',work/'logical.img')
         run('cpmcp','-f','cpm86-320',work/'logical.img','0:check.txt',work/'saved.txt')
     assert contents((work/'saved.txt').read_bytes()) == b'jello\n'
-    print(program,system,'PASS: startup, typing, navigation, edit, save, reopen, exit',flush=True)
+    print(program,system,'PASS: startup, typing, navigation, edit, save, reopen, scrolling, exit',flush=True)
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)

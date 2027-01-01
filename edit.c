@@ -12,14 +12,17 @@ static void insertchar(int c);
 static int insertroom(int n, int reserve_eof);
 static int insertbyte(int c, int reserve_eof);
 static int gethexchar(void);
+static void endinsert(void);
+static void insertmove(int key);
 
 void edit(void) {
     int c, c1, c2;
-    char *p, *q;
+    char *p;
     /* Buffer to save original chars overwritten in Replace mode,
      * so backspace can restore them. */
     static char replbuf[CMDSIZE];
     static char *replptr = NULL;
+    static int repladded; /* Typed past the end of the line: inserted. */
 
     vi_renum = 0;
 
@@ -28,13 +31,8 @@ void edit(void) {
     vi_curs_char = vi_file_mem;
     vi_curs_row = vi_curs_col = 0;
 
-    if (vi_state == INSERT)
-        message("Insert");
-    else
-        message("");
-
     {
-        int laststate = -1; /* forces the mode message on the first pass */
+        int laststate = vi_state; /* keep the file message until a change */
         for (;;) {
             /* Figure out where the cursor is based on Curschar. */
             cursupdate();
@@ -57,18 +55,22 @@ void edit(void) {
             c = vgetc();
             switch (vi_state) {
             case NORMAL: {
-                int reset_count;
-                c = vi_key_decode_command(c, &reset_count);
-                if (reset_count) vi_renum = 0;
+                int navigation;
+                c = vi_key_decode_command(c, &navigation);
                 if (c < 0)
                     break;
-                if (reset_count)
+                if (navigation) {
                     normal(c);
-                else
+                    vi_renum = 0;
+                } else
                     donormal(c);
             } break;
             case INSERT:
                 /* We're in insert mode. */
+                if (c > 255) {
+                    insertmove(c);
+                    break;
+                }
                 switch (c) {
                 case '\033': /* an ESCape ends input mode */
                     c1 = 1;
@@ -92,16 +94,7 @@ void edit(void) {
                     vi_state = NORMAL;
                     if (c1)
                         message("");
-                    vi_uncurs_char = vi_ins_start;
-                    vi_undel_chars = vi_ninsert;
-                    /* Undobuff[0] = '\0'; */
-                    /* construct the Redo buffer */
-                    p = vi_redo_buff;
-                    q = vi_ins_buff;
-                    while (q < vi_ins_ptr)
-                        *p++ = *q++;
-                    *p++ = '\033';
-                    *p = '\0';
+                    endinsert();
                     cursupdate();
                     updatescreen();
                     break;
@@ -139,7 +132,8 @@ void edit(void) {
                 }
                 case 0x16: /* ^V — insert next character literally */
                     c = vgetc();
-                    insertbyte(c, !vstuffed());
+                    if (c <= 255)
+                        insertbyte(c, !vstuffed());
                     cursupdate();
                     updatescreen();
                     break;
@@ -170,18 +164,26 @@ void edit(void) {
                 break;
             case REPLACE:
                 /* Initialise save buffer on first entry */
-                if (replptr == NULL)
+                if (replptr == NULL) {
                     replptr = replbuf;
+                    repladded = 0;
+                }
+                if (c > 255) {
+                    beep();
+                    break;
+                }
                 switch (c) {
                 case '\033': /* ESC exits replace mode */
-                    /* Don't end up on a '\n' */
-                    if (vi_curs_char > vi_file_mem && *vi_curs_char == '\n' &&
-                        *(vi_curs_char - 1) != '\n')
+                    /* Don't end up on a '\n' or past the end of the file. */
+                    if (vi_curs_char > vi_file_mem &&
+                        *(vi_curs_char - 1) != '\n' &&
+                        (vi_curs_char >= vi_file_end || *vi_curs_char == '\n'))
                         vi_curs_char--;
                     vi_state = NORMAL;
                     /* Save originals for undo */
                     vi_unrpl_chars = (int)(replptr - replbuf);
-                    if (vi_unrpl_chars > 0) {
+                    vi_unrpl_added = repladded;
+                    if (vi_unrpl_chars > 0 || repladded > 0) {
                         char *s = replbuf, *d = vi_repl_buf;
                         int k = vi_unrpl_chars;
                         while (k-- > 0)
@@ -192,8 +194,15 @@ void edit(void) {
                     cursupdate();
                     updatescreen();
                     break;
-                case '\b': /* backspace: restore original char */
-                    if (replptr > replbuf) {
+                case '\b': /* backspace: newest typed character first */
+                    if (repladded > 0) {
+                        repladded--;
+                        p = --vi_curs_char;
+                        delchar();
+                        vi_curs_char = p;
+                        cursupdate();
+                        updatescreen();
+                    } else if (replptr > replbuf) {
                         replptr--;
                         vi_curs_char--;
                         *vi_curs_char = *replptr;
@@ -210,13 +219,14 @@ void edit(void) {
                         if (replptr < replbuf + sizeof(replbuf) - 1) {
                             /* If at end of file or newline, insert instead */
                             if (vi_curs_char >= vi_file_end || *vi_curs_char == '\n') {
+                                p = vi_file_end;
                                 inschar(c);
+                                if (vi_file_end != p)
+                                    repladded++;
                             } else {
                                 *replptr++ = *vi_curs_char;
-                                *vi_curs_char = c;
+                                *vi_curs_char++ = c;
                                 CHANGED;
-                                if (vi_curs_char + 1 < vi_file_end)
-                                    vi_curs_char++;
                             }
                             cursupdate();
                             updatescreen();
@@ -250,6 +260,63 @@ static void donormal(int c)
     clearlastmess();
     normal(c);
     vi_renum = 0;
+}
+
+/* Close the current insertion: record its undo extent and repeat text. */
+static void endinsert(void)
+{
+    char *p = vi_redo_buff, *q = vi_ins_buff;
+
+    vi_uncurs_char = vi_ins_start;
+    vi_undel_chars = vi_ninsert;
+    while (q < vi_ins_ptr)
+        *p++ = *q++;
+    *p++ = '\033';
+    *p = '\0';
+}
+
+/* A navigation key ends the insertion, moves, and starts a new one there.
+ * Unlike normal mode, the cursor may rest just past the end of a line. */
+static void insertmove(int key)
+{
+    char *p = vi_curs_char;
+
+    endinsert();
+    switch (key) {
+    case VI_KEY_LEFT:
+        if (p > vi_file_mem && p[-1] != '\n')
+            p--;
+        break;
+    case VI_KEY_RIGHT:
+        if (p < vi_file_end && *p != '\n')
+            p++;
+        break;
+    case VI_KEY_HOME:
+        while (p > vi_file_mem && p[-1] != '\n')
+            p--;
+        break;
+    case VI_KEY_END:
+        while (p < vi_file_end && *p != '\n')
+            p++;
+        break;
+    case VI_KEY_INS:
+        break;
+    default:
+        /* Line moves need a cursor on a character. */
+        if (p >= vi_file_end && p > vi_file_mem)
+            vi_curs_char = p - 1;
+        if (key == VI_KEY_UP || key == VI_KEY_PGUP)
+            oneup(key == VI_KEY_UP ? 1U : (unsigned)(vi_rows - 1));
+        else
+            onedown(key == VI_KEY_DOWN ? 1U : (unsigned)(vi_rows - 1));
+        p = vi_curs_char;
+    }
+    vi_curs_char = p;
+    resetundo();
+    vi_ins_start = p;
+    vi_ninsert = 0;
+    vi_ins_ptr = vi_ins_buff;
+    *vi_ins_ptr++ = 'i';
 }
 
 static int insertroom(int n, int reserve_eof)
@@ -349,7 +416,10 @@ void getout(void) {
 static void cursor_position(void)
 {
     char *p;
-    int c, n;
+    int c, n, tab = 0;
+    unsigned lcol = 0; /* line column; only its tab-stop phase matters */
+    /* A tab needs its line column; find it only when a tab appears. */
+    int known = vi_top_char == vi_file_mem || vi_top_char[-1] == '\n';
 
     vi_curs_row = vi_curs_col = vi_curs_vcol = 0;
     for (p = vi_top_char; p < vi_curs_char; p++) {
@@ -357,8 +427,15 @@ static void cursor_position(void)
         if (c == '\n') {
             vi_curs_row++;
             vi_curs_col = 0;
+            lcol = 0;
+            known = 1;
         } else {
-            n = vi_char_width[c];
+            if (c == '\t' && !known) {
+                lcol = (unsigned)vi_line_column(p);
+                known = 1;
+            }
+            n = VI_WIDTH(c, lcol);
+            lcol += n;
             while (n-- > 0) {
                 if (vi_curs_col == vi_columns) {
                     vi_curs_row++;
@@ -381,8 +458,12 @@ static void cursor_position(void)
     p = vi_curs_char;
     while (p > vi_file_mem && p[-1] != '\n') {
         p--;
+        if (*p == '\t')
+            tab = 1;
         vi_curs_vcol += vi_char_width[(unsigned char)*p];
     }
+    if (tab) /* widths depend on the column: sum forward instead */
+        vi_curs_vcol = vi_line_column(vi_curs_char);
 }
 
 /* Advance one visible text row, keeping expanded characters intact when
@@ -392,10 +473,16 @@ static char *next_screen_row(char *p)
     char *start = p;
     int col = 0;
     int n;
+    unsigned base = 0; /* column of start; only its tab-stop phase matters */
+    int known = p == vi_file_mem || p[-1] == '\n';
 
     while (p < vi_file_end) {
         if (*p == '\n') return p + 1;
-        n = vi_char_width[(unsigned char)*p];
+        if (*p == '\t' && !known) {
+            base = (unsigned)vi_line_column(start);
+            known = 1;
+        }
+        n = VI_WIDTH((unsigned char)*p, base + col);
         if (col + n > vi_columns && p > start) return p;
         col += n;
         p++;
@@ -425,6 +512,17 @@ void cursupdate(void)
             vi_top_char = p;
     }
     cursor_position();
+    if (vi_curs_row >= vi_rows - 1) {
+        /* Advance by the whole excess before measuring again, so a distant
+         * cursor costs one pass and not one pass per row. */
+        unsigned long excess = vi_curs_row - (unsigned long)(vi_rows - 2);
+        while (excess-- > 0) {
+            p = next_screen_row(vi_top_char);
+            if (p <= vi_top_char || p > vi_curs_char) break;
+            vi_top_char = p;
+        }
+        cursor_position();
+    }
     while (vi_curs_row >= vi_rows - 1) {
         p = next_screen_row(vi_top_char);
         if (p <= vi_top_char || p > vi_curs_char) break;
