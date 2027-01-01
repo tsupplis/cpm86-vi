@@ -22,9 +22,10 @@ static int source(int wait) {
 
     for (;;) {
 #ifdef __CPM86__
-        /* CP/M-86's background status update moves the BIOS cursor. Blocked
-         * in INT 16h we could not put it back (seen: cursor left at column 0
-         * of the previous row), so poll and re-assert it on every pass. */
+        /* Not reached on Concurrent systems or BDOS 4.1 and later, which
+         * read keys from the BDOS. CP/M-86 1.x moves the BIOS cursor behind
+         * a program blocked in INT 16h (seen: left at row 3, column 0), so
+         * poll and re-assert it on every pass. */
         while (!vi_bios_key_ready()) {
             if (!wait)
                 return -1;

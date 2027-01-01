@@ -58,7 +58,10 @@ int vi_cpm_key_init(void) {
     struct sgttyb stty;
     identity = vi_cpm_os_identity();
     bdos_waits = (identity & 255) >= 0x30;
-    concurrent_keys = (identity & 255) >= 0x30 && ((identity >> 8) & 5) != 0;
+    /* Key codes from the BDOS: Concurrent systems, and BDOS 4.1 or later
+     * (DOS Plus, identity 1041h). */
+    concurrent_keys = ((identity & 255) >= 0x30 && ((identity >> 8) & 5) != 0) ||
+                      (identity & 255) >= 0x41;
     /* Classic BDOS 2 buffers typeahead that BDOS 6 cannot retrieve.
      * RAW keeps normal C output on the same direct console interface
      * as our input. CRMOD retains the runtime's LF-to-CRLF mapping. */

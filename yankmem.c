@@ -34,6 +34,26 @@ void vi_yank_close(void) {
     yank_capacity = screen_rows = screen_columns = 0;
 }
 
+/*
+ * vi_yank_capacity -- TEST-ONLY INTERFACE. No production code calls it.
+ *
+ * Returns the capacity in bytes that the platform adapter reported to
+ * vi_yank_init(); 0 before vi_yank_init() and after vi_yank_close().
+ *
+ * Production does not need it: the editing buffer is sized from the
+ * compile-time VI_YANK_CAPACITY (yankmem.h, FILELENG in main.c), and
+ * vi_yank_store() rejects a longer yank itself.
+ *
+ * Callers, all outside the shipped editor:
+ *  - test/test_buffer_runtime.py, native probe: the adapter's capacity must
+ *    equal the editing buffer size (the two are defined in separate files).
+ *  - test/test_yank_lengths.py: picks the yank sizes at and around the limit.
+ *  - test/yankprb.c, native probe: reports the capacity, and checks it is 0
+ *    after vi_yank_close().
+ *
+ * It is still linked into all six binaries: about 6 bytes each. Delete it and
+ * its yankmem.h declaration when those tests no longer call it.
+ */
 unsigned vi_yank_capacity(void) { return yank_capacity; }
 
 int vi_yank_store(const char *source, unsigned length) {

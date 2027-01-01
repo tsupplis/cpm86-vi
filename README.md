@@ -305,6 +305,11 @@ depending on the terminal type. `keyboard.c` turns each into one key code
 sequence as text. On VT consoles a sequence is recognised only when its bytes
 are already waiting; an `ESC` typed alone is always Escape.
 
+The sequences and scan codes below apply on CP/M-86 1.x and to the DOS
+binaries. On Concurrent systems and on BDOS 4.1 or later (DOS Plus) every
+`.cmd` build reads key codes from the BDOS instead, see
+[Keyboard waiting](#keyboard-waiting).
+
 ### VT-52 (`vicp52.cmd`)
 
 VT-52 cursor keys send a two-byte sequence: `ESC` followed by a single letter.
@@ -340,9 +345,8 @@ VT-100 cursor keys send a three-byte sequence: `ESC [` followed by a letter.
 
 ### PC BIOS (`vicpbios.cmd`, `vid1bios.com`, `vid1bios.exe`, `vid2bios.exe`)
 
-On legacy CP/M and DOS, the keyboard module reads `INT 16h` scan codes
-directly and maps them to key codes. Concurrent CP/M instead
-uses the BDOS keyboard adapter described below.
+On CP/M-86 1.x and DOS, the keyboard module reads `INT 16h` scan codes
+directly and maps them to key codes.
 
 | Key | BIOS scan code | Key code | vi action |
 |-----|-----------------|----------|-----------|
@@ -403,18 +407,17 @@ with the `.EXE` build.
 ## Keyboard waiting
 
 Every build waits for a key in one blocking call, except the CP/M BIOS build
-outside Concurrent systems. No build halts the processor.
+on CP/M-86 1.x. No build halts the processor.
 
 | Build | System | Wait |
 |---|---|---|
 | DOS `.com`/`.exe` | any | INT 16h AH=00h |
-| CP/M BIOS `.cmd` | CP/M-86 1.x, DOS Plus | polls INT 16h AH=01h and re-asserts the cursor on each pass: the CP/M-86 status update moves the BIOS cursor, and a blocked program cannot put it back |
+| any `.cmd` | Concurrent CP/M, Concurrent DOS, and BDOS 4.1 or later (DOS Plus) | BDOS 6 with `DL=FDh`, which also delivers the navigation keys as single codes |
 | CP/M VT `.cmd` | CP/M-86 1.x | BIOS console input through BDOS 50 (BDOS 2 has no waiting function 6) |
-| CP/M VT `.cmd` | DOS Plus | BDOS 6 with `DL=FDh` |
-| any `.cmd` | Concurrent CP/M, Concurrent DOS | BDOS 6 with `DL=FDh`, which also delivers the navigation keys |
+| CP/M BIOS `.cmd` | CP/M-86 1.x | polls INT 16h AH=01h and re-asserts the cursor on each pass: CP/M-86 moves the BIOS cursor behind a program blocked in INT 16h |
 
-On Concurrent systems (BDOS >= 3.0) the CP/M builds restore function-key
-expansion on exit. Prefer VT52 on native Concurrent CP/M consoles.
+On those systems the CP/M builds switch function-key expansion off while they
+run and restore it on exit. Prefer VT52 on native Concurrent CP/M consoles.
 
 `keyboard.c` owns input selection, buffering, key decoding and the CP/M
 command-key mappings (`keyboard.h`). Module boundaries are in

@@ -14,6 +14,8 @@
 
 int vi_yank_init(void);
 void vi_yank_close(void);
+/* TEST-ONLY: capacity reported by the adapter. No production caller; see
+ * yankmem.c. */
 unsigned vi_yank_capacity(void);
 int vi_yank_store(const char *source, unsigned length);
 int vi_yank_load(unsigned offset, char *destination, unsigned length);

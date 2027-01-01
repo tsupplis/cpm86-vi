@@ -129,6 +129,7 @@ void addtobuff(char *s, int c1, int c2, int c3, int c4, int c5, int c6);
 int vgetc(void);
 int vstuffed(void);
 int vpeekc(void);
+/* TEST-ONLY: is stuffed input queued? No production caller; see main.c. */
 int anyinput(void);
 
 /* edit.c */

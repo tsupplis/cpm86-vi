@@ -60,7 +60,8 @@ and the external adapter reports the same capacity at runtime.
 as 1/2.
 `__VTCMD__` selects escape-code output with `__VT52__` or `__VT100__`;
 `__PCBIOS__` selects BIOS output and legacy BIOS keyboard input.
-Concurrent CP/M keyboard handling overrides that legacy input choice.
+Concurrent systems, and BDOS 4.1 or later (DOS Plus), override that legacy
+input choice with BDOS key input.
 
 Use serial Aztec compilations (`make -j1`): compiler intermediates share
 `TMPDIR/AZTEC/TEMP`. Use a private `TMPDIR` when other builds may be active.
@@ -271,7 +272,7 @@ not assembly fragments; no dummy locals or access to C-private globals are used.
 | `vidcpm.asm` / `vidcpm.h` | OS-gated DOS Plus display restoration |
 | `keyboard.c` / `keyboard.h` | Public input API, backend selection, command decoding and lookahead |
 | `keybios.asm` / `keybios.h` | PC BIOS keyboard operations |
-| `keycpm.c` / `keycpm.h` | CP/M console setup, input buffering and Concurrent key mapping |
+| `keycpm.c` / `keycpm.h` | CP/M console setup, input buffering and BDOS key-code mapping |
 | `oscpm.asm` / `oscpm.h` | Shared CP/M BDOS identity query; no keyboard/display operations |
 | `yankmem.c` / `yankmem.h` | Checked external yank/screen APIs |
 | `yankcopy.asm` / `yankcpm.asm` / `yankd*.asm` | Segment copies and platform reservation/release |
@@ -282,15 +283,16 @@ byte or a `VI_KEY_*` code above 255 for arrows, Home, End, PgUp, PgDn and
 Insert: backends map scan codes or complete escape sequences to these codes,
 so no editor mode parses sequence bytes. VT decoding consumes a sequence only
 when its bytes are already waiting; a lone ESC stays Escape. The keyboard
-module selects the appropriate backend internally. Concurrent BDOS input uses
-function 6 with `DL=FDh`. The CP/M keyboard backend disables function-key
-expansion during initialization and restores it on exit.
+module selects the appropriate backend internally. On Concurrent systems and
+on BDOS 4.1 or later (DOS Plus) every CP/M build reads function 6 with
+`DL=FDh`: the backend switches function-key expansion off at initialization,
+which makes navigation keys arrive as single codes, and restores it on exit.
 Backends wait in one blocking call: INT 16h AH=00h for DOS builds, function
 6/FDh on BDOS 3 and later, and the BIOS console input through BDOS function 50
 on CP/M-86 1.x, whose function 6 cannot wait. The display callback runs once
-before such a wait. The exception is the CP/M BIOS build below BDOS 3: it polls
+before such a wait. The exception is the CP/M BIOS build on CP/M-86 1.x: it polls
 INT 16h AH=01h and runs the display callback on every pass, because the
-CP/M-86 status update moves the BIOS cursor while the program waits. No
+CP/M-86 moves the BIOS cursor behind a program blocked in INT 16h. No
 backend halts the processor. `main.c` owns keyboard initialization
 and registers cleanup with `atexit`, injecting display maintenance as a callback.
 `window.c` calls only the display backends and OS query; DOS Plus restoration

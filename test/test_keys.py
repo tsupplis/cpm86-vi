@@ -27,8 +27,11 @@ PROBE = r'''
 #include "sgtty.h"
 static int version, keys[128], count, offset, reads, bios_reads, waits;
 static int expansions, resets, modes, blocks;
-static int is_concurrent(void) {
-    return (version & 255) >= 0x30 && ((version >> 8) & 5);
+/* Keys come from BDOS 6/FDh, function-key expansion off, on Concurrent
+ * systems and on BDOS 4.1 or later (DOS Plus). */
+static int bdos_system(void) {
+    return ((version & 255) >= 0x30 && ((version >> 8) & 5)) ||
+           (version & 255) >= 0x41;
 }
 static void queue(int key) { assert(count < 128); keys[count++] = key; }
 static int take_key(void) {
@@ -45,24 +48,24 @@ static void on_wait(void) {
 unsigned vi_cpm_os_identity(void) { return version; }
 int ioctl(int fd, int request, struct sgttyb *s) {
     assert(fd == 0 && request == TIOCSETP);
-    assert(s->sg_flags == (CRMOD | (is_concurrent() ? CBREAK : RAW)));
+    assert(s->sg_flags == (CRMOD | (bdos_system() ? CBREAK : RAW)));
     modes++; return 0;
 }
 int bdos(int fn, int arg) {
     int key;
     if (fn == 2) {
-        assert(is_concurrent());
+        assert(bdos_system());
         assert(arg == 27 || arg == '6' || arg == '7');
         expansions++; return 0;
     }
-    if (fn == 11) { assert(is_concurrent()); return count ? 255 : 0; }
+    if (fn == 11) { assert(bdos_system()); return count ? 255 : 0; }
     if (fn == 50) {             /* CP/M-86 1.x: BIOS console input */
         assert((version & 255) < 0x30);  /* argument: near pointer, 8086 only */
         arg = 253;
     } else {
         assert(fn == 6);
         assert(arg == 255 || (arg == 253 && (version & 255) >= 0x30));
-        assert(!is_concurrent() || arg == 253);
+        assert(!bdos_system() || arg == 253);
     }
     reads++;
     if (arg == 253 && !count) { blocks++; queue('z'); } /* arrives while blocked */
@@ -88,17 +91,19 @@ static void decode(int input, int expected, int navigation) {
     assert(direct == navigation);
 }
 static void check_closed(void) {
-    assert(expansions == (is_concurrent() ? 4 : 0));
+    assert(expansions == (bdos_system() ? 4 : 0));
 }
 int main(void) {
-    int versions[] = {0x1022,0x1431,0x1441,0x1041};
+    /* CP/M-86 1.1, CCP/M-86 3.1, CDOS 4.1, DOS Plus 1.2, and a
+     * non-Concurrent BDOS 3.1, which keeps the legacy path. */
+    int versions[] = {0x1022,0x1431,0x1441,0x1041,0x1031};
     int v, i, before;
     /* Up Down Left Right Home End PgUp PgDn Ins, then Delete. */
     int scans[] = {0x48,0x50,0x4b,0x4d,0x47,0x4f,0x49,0x51,0x52,0x53};
-    int concurrent[] = {0xc8,0xd0,0xcb,0xcd,0xc7,0xcf,0xc9,0xd1,0xd2,0xd3};
+    int bdos_codes[] = {0xc8,0xd0,0xcb,0xcd,0xc7,0xcf,0xc9,0xd1,0xd2,0xd3};
     char finals[] = "ABDCH\032I\nL\177";      /* VT sequence final bytes */
     char commands[] = "kjhl0$\002\006";
-    for (v=0; v<4; v++) {
+    for (v=0; v<5; v++) {
 #ifdef __CPM86__
         version = versions[v];
 #else
@@ -109,7 +114,7 @@ int main(void) {
 #ifdef __CPM86__
         assert(modes == 1);
 #endif
-        assert(expansions == (is_concurrent() ? 2 : 0));
+        assert(expansions == (bdos_system() ? 2 : 0));
         assert(vi_key_peek() == -1 && waits == 0);
 #ifdef __VTCMD__
         blocks = 0;             /* an empty blocking read waits in the OS */
@@ -125,7 +130,7 @@ int main(void) {
         queue(27); expect(27); queue('A'); expect('A');
         for(i=0;i<10;i++) {
             int key = i == 9 ? 127 : VI_KEY_UP + i;
-            if (is_concurrent()) queue(concurrent[i]);
+            if (bdos_system()) queue(bdos_codes[i]);
 #if defined(__PCBIOS__) || defined(__MSDOS__)
             else queue(scans[i] << 8);
 #else
@@ -144,9 +149,9 @@ int main(void) {
             expect(key);
         }
         assert(vi_key_peek() == -1);
-        if (is_concurrent()) assert(bios_reads == 0);
+        if (bdos_system()) assert(bios_reads == 0);
 #if defined(__VTCMD__)
-        if (!is_concurrent()) {
+        if (!bdos_system()) {
             /* An unknown sequence is delivered byte by byte, ESC first. */
             queue(27);
 #ifdef __VT100__
@@ -161,7 +166,7 @@ int main(void) {
         }
 #endif
 #if defined(__PCBIOS__) || defined(__MSDOS__)
-        if(!is_concurrent()) {
+        if(!bdos_system()) {
             queue(0x3b00); assert(vi_key_peek() == -1 && waits == 0);
             assert(vi_key_read() == 'z' && waits == 1);
         }
@@ -188,7 +193,7 @@ int main(void) {
 #endif
         before = expansions;
         vi_key_close(); vi_key_close();
-        assert(expansions == before + (is_concurrent() ? 2 : 0));
+        assert(expansions == before + (bdos_system() ? 2 : 0));
         vi_key_init(on_wait);
         assert(vi_key_peek() == -1);
         decode('A','A',0);

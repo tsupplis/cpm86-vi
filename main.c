@@ -665,9 +665,23 @@ int vpeekc(void) {
 }
 
 /*
- * anyinput
+ * anyinput -- TEST-ONLY INTERFACE. No production code calls it.
  *
- * Return non-zero if input is pending.
+ * Returns non-zero while stuffed input is still queued, that is the command
+ * text that stuffin()/addtobuff() queued for vgetc() (undo, redo and counted
+ * replays). Keys waiting at the keyboard are not counted.
+ *
+ * Callers, both outside the shipped editor:
+ *  - test/test_buffer_runtime.py, native probe: drains a replay with
+ *    `while (anyinput()) vi_test_donormal(vgetc());` and checks that nothing
+ *    is left queued afterwards.
+ *  - test/test_editor_state.py, host harness: asserts the queue is empty or
+ *    not after stuffin() and after a replay was read back.
+ *
+ * It is still linked into all six binaries, because the linker takes whole
+ * objects: about 20 bytes each. Production code must use vpeekc() instead.
+ * Delete this function and its stevie.h declaration when those two tests no
+ * longer call it.
  */
 
 int anyinput(void) {
