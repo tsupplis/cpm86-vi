@@ -21,14 +21,26 @@ static int source(int wait) {
     int c, al, ah;
 
     for (;;) {
-        /* Block in INT 16h: a multitasking kernel turns that into a real
-         * wait for this task. */
+#ifdef __CPM86__
+        /* CP/M-86's background status update moves the BIOS cursor. Blocked
+         * in INT 16h we could not put it back (seen: cursor left at column 0
+         * of the previous row), so poll and re-assert it on every pass. */
+        while (!vi_bios_key_ready()) {
+            if (!wait)
+                return -1;
+            if (wait_hook)
+                (*wait_hook)();
+        }
+#else
+        /* DOS: block in INT 16h, which a multitasking kernel turns into a
+         * real wait for this task. */
         if (!vi_bios_key_ready()) {
             if (!wait)
                 return -1;
             if (wait_hook)
                 (*wait_hook)();
         }
+#endif
         c = vi_bios_key_read();
         al = c & 0xff;
         ah = (c >> 8) & 0xff;

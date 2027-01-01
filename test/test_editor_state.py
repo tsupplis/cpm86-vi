@@ -61,6 +61,7 @@ void windstr(char *s) {
         limit_messages++;
 }
 void updatescreen(void) { screen_updates++; }
+int updateinserted(unsigned n) { (void)n; return 0; }
 void cursupdate(void) {}
 void screenclear(void) {}
 void beep(void) {}

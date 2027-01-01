@@ -380,6 +380,8 @@ static void insertchar(int c)
             insstr(p);
             vi_ins_ptr += n;
             vi_ninsert += n;
+            if (physical && updateinserted((unsigned)n))
+                return; /* shown in place: no frame rebuild */
         }
     }
     cursupdate();
@@ -411,38 +413,56 @@ void getout(void) {
     windexit(0);
 }
 
+/* Advance the cursor by n display cells. */
+static void cursor_cells(unsigned n)
+{
+    unsigned room = (unsigned)(vi_columns - vi_curs_col);
+
+    if (n <= room) {
+        vi_curs_col += (int)n;
+        return;
+    }
+    n -= room + 1; /* cells after the first one of the next row */
+    vi_curs_row += 1 + n / (unsigned)vi_columns;
+    vi_curs_col = (int)(n % (unsigned)vi_columns) + 1;
+}
+
 /* Use the renderer's delayed wrap: a full row does not consume another
  * row until the next display cell, and its newline must not wrap twice. */
 static void cursor_position(void)
 {
-    char *p;
-    int c, n, tab = 0;
-    unsigned lcol = 0; /* line column; only its tab-stop phase matters */
-    /* A tab needs its line column; find it only when a tab appears. */
-    int known = vi_top_char == vi_file_mem || vi_top_char[-1] == '\n';
+    char *p, *q;
+    int c, n;
+    /* lcol is the line column of colp, summed only when a tab needs it;
+     * NULL until then when the top row starts inside a line. */
+    unsigned lcol = 0;
+    char *colp = vi_top_char == vi_file_mem || vi_top_char[-1] == '\n'
+                     ? vi_top_char : NULL;
 
     vi_curs_row = vi_curs_col = vi_curs_vcol = 0;
     for (p = vi_top_char; p < vi_curs_char; p++) {
+        q = vi_plain_run(p, vi_curs_char);
+        if (q != p) {
+            cursor_cells((unsigned)(q - p));
+            if ((p = q) == vi_curs_char)
+                break;
+        }
         c = (unsigned char)*p;
         if (c == '\n') {
             vi_curs_row++;
             vi_curs_col = 0;
+            colp = p + 1;
             lcol = 0;
-            known = 1;
         } else {
-            if (c == '\t' && !known) {
-                lcol = (unsigned)vi_line_column(p);
-                known = 1;
+            n = vi_char_width[c];
+            if (c == '\t') {
+                lcol = (unsigned)(colp ? vi_column_from(colp, (unsigned long)lcol, p)
+                                       : vi_line_column(p));
+                n = VI_WIDTH(c, lcol);
+                lcol += n;
+                colp = p + 1;
             }
-            n = VI_WIDTH(c, lcol);
-            lcol += n;
-            while (n-- > 0) {
-                if (vi_curs_col == vi_columns) {
-                    vi_curs_row++;
-                    vi_curs_col = 0;
-                }
-                vi_curs_col++;
-            }
+            cursor_cells((unsigned)n);
         }
     }
     if (vi_curs_col == vi_columns) {
@@ -456,14 +476,10 @@ static void cursor_position(void)
     /* The desired column belongs to the logical line, even when its first
      * screen row has scrolled off the top. Match the displayed char widths. */
     p = vi_curs_char;
-    while (p > vi_file_mem && p[-1] != '\n') {
+    while (p > vi_file_mem && p[-1] != '\n')
         p--;
-        if (*p == '\t')
-            tab = 1;
-        vi_curs_vcol += vi_char_width[(unsigned char)*p];
-    }
-    if (tab) /* widths depend on the column: sum forward instead */
-        vi_curs_vcol = vi_line_column(vi_curs_char);
+    q = vi_plain_run(p, vi_curs_char);
+    vi_curs_vcol = vi_column_from(q, (unsigned long)(q - p), vi_curs_char);
 }
 
 /* Advance one visible text row, keeping expanded characters intact when
@@ -478,11 +494,14 @@ static char *next_screen_row(char *p)
 
     while (p < vi_file_end) {
         if (*p == '\n') return p + 1;
-        if (*p == '\t' && !known) {
-            base = (unsigned)vi_line_column(start);
-            known = 1;
+        n = vi_char_width[(unsigned char)*p];
+        if (*p == '\t') {
+            if (!known) {
+                base = (unsigned)vi_line_column(start);
+                known = 1;
+            }
+            n = VI_WIDTH('\t', base + col);
         }
-        n = VI_WIDTH((unsigned char)*p, base + col);
         if (col + n > vi_columns && p > start) return p;
         col += n;
         p++;

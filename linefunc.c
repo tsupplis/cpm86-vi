@@ -114,15 +114,24 @@ char *coladvance(char *p, unsigned long col) {
     return (p);
 }
 
+char *vi_plain_run(char *p, char *end) {
+    while (p < end && *p != '\n' && vi_char_width[(unsigned char)*p] == 1)
+        p++;
+    return p;
+}
+
+unsigned long vi_column_from(char *p, unsigned long col, char *q) {
+    for (; p < q; p++)
+        col += VI_WIDTH((unsigned char)*p, col);
+    return col;
+}
+
 unsigned long vi_line_column(char *p) {
     char *q = p;
-    unsigned long col = 0;
 
     while (q > vi_file_mem && q[-1] != '\n')
         q--;
-    for (; q < p; q++)
-        col += VI_WIDTH((unsigned char)*q, col);
-    return col;
+    return vi_column_from(q, 0UL, p);
 }
 
 static char *alloc(unsigned size) {

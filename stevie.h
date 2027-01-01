@@ -72,6 +72,10 @@ char *nextline(char *curr);
 char *prevline(char *curr);
 char *coladvance(char *p, unsigned long col);
 /* Display column of p within its line. */
+/* First of p..end that is not one plain cell (newline, tab, expanded), or end. */
+char *vi_plain_run(char *p, char *end);
+/* Column of q when p, earlier on the same line, is at column col. */
+unsigned long vi_column_from(char *p, unsigned long col, char *q);
 unsigned long vi_line_column(char *p);
 char *strsave(char *string);
 /* Current filename is NULL or owned storage; copy before releasing aliases. */
@@ -110,6 +114,11 @@ int hextoint(int c);
 
 /* main.c */
 void updatescreen(void);
+/* After n printable characters were inserted just before the cursor: show
+ * them by shifting the rest of the cursor's row. Returns 0, with nothing
+ * written, when the line does not sit in that one row or the screen is not
+ * the last drawn frame; the caller then does a full update. */
+int updateinserted(unsigned n);
 void screenclear(void);
 int readfile(char *fname, char *fromp, int nochangename);
 int stuffin(char *s);

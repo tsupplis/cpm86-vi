@@ -197,6 +197,11 @@ A tab advances to the next multiple of `VI_TAB` (8) columns of its line:
 `VI_WIDTH(c, column)` is the one width rule, used by the frame builder, the
 cursor calculation, `coladvance()` and `vi_line_column()`. A scan that starts
 inside a line asks `vi_line_column()` for its column only when it meets a tab.
+Runs of plain one-cell characters are found by `vi_plain_run()` and copied or
+counted as a whole by the frame builder and the cursor calculation.
+Printable characters typed into a line that stays on one row skip the frame:
+`updateinserted()` rewrites the row tail in the displayed image and on the
+console, and declines (full redraw) in every other case.
 `cursupdate()` scrolls only far enough to reveal the final cursor position:
 it advances the top by the whole excess in one pass, then measures again.
 No column cache needs invalidation.
@@ -274,10 +279,13 @@ when its bytes are already waiting; a lone ESC stays Escape. The keyboard
 module selects the appropriate backend internally. Concurrent BDOS input uses
 function 6 with `DL=FDh`. The CP/M keyboard backend disables function-key
 expansion during initialization and restores it on exit.
-Every backend waits in one blocking call and never polls in a loop: INT 16h
-AH=00h for BIOS builds, function 6/FDh on BDOS 3 and later, and the BIOS
-console input through BDOS function 50 on CP/M-86 1.x, whose function 6 cannot
-wait. The display callback runs once before a wait. `main.c` owns keyboard initialization
+Backends wait in one blocking call: INT 16h AH=00h for DOS builds, function
+6/FDh on BDOS 3 and later, and the BIOS console input through BDOS function 50
+on CP/M-86 1.x, whose function 6 cannot wait. The display callback runs once
+before such a wait. The exception is the CP/M BIOS build below BDOS 3: it polls
+INT 16h AH=01h and runs the display callback on every pass, because the
+CP/M-86 status update moves the BIOS cursor while the program waits. No
+backend halts the processor. `main.c` owns keyboard initialization
 and registers cleanup with `atexit`, injecting display maintenance as a callback.
 `window.c` calls only the display backends and OS query; DOS Plus restoration
 is gated inside `vidcpm.asm` and never invoked on concurrent systems.

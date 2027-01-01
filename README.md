@@ -36,7 +36,7 @@ emulator, no ANSI.SYS required.
   - **BDOS function 6** (`__CPM86__` + `__VTCMD__` builds) — a 64-byte ring
     buffer so fast typists don't lose keystrokes
   - **Direct PC BIOS** `INT 16h` (`__PCBIOS__` builds)
-  - Both wait in one blocking call, see [Keyboard waiting](#keyboard-waiting)
+  - How each waits: [Keyboard waiting](#keyboard-waiting)
 - Composite / extended key support: arrow keys, Home, End, PgUp, PgDn, in
   normal and insert mode
 - Console scrolling (BIOS window scroll, VT100 scrolling region, VT52 line
@@ -402,12 +402,13 @@ with the `.EXE` build.
 
 ## Keyboard waiting
 
-Every build waits for a key in one blocking call; there is no polling loop.
+Every build waits for a key in one blocking call, except the CP/M BIOS build
+outside Concurrent systems. No build halts the processor.
 
-| Build | System | Blocking call |
+| Build | System | Wait |
 |---|---|---|
 | DOS `.com`/`.exe` | any | INT 16h AH=00h |
-| CP/M BIOS `.cmd` | CP/M-86 1.x, DOS Plus | INT 16h AH=00h |
+| CP/M BIOS `.cmd` | CP/M-86 1.x, DOS Plus | polls INT 16h AH=01h and re-asserts the cursor on each pass: the CP/M-86 status update moves the BIOS cursor, and a blocked program cannot put it back |
 | CP/M VT `.cmd` | CP/M-86 1.x | BIOS console input through BDOS 50 (BDOS 2 has no waiting function 6) |
 | CP/M VT `.cmd` | DOS Plus | BDOS 6 with `DL=FDh` |
 | any `.cmd` | Concurrent CP/M, Concurrent DOS | BDOS 6 with `DL=FDh`, which also delivers the navigation keys |

@@ -101,6 +101,7 @@ def main():
         'static int reference_width(int c, unsigned long column)',
         'static void reference_cursor_position(void)'))
     for file, signature, original, replacement in (
+            ('edit.c', 'static void cursor_cells(unsigned n)\n', '', ''),
             ('edit.c', 'static void cursor_position(void)\n',
              'cursor_position(', 'current_cursor_position('),
             ('linefunc.c', 'static char *fwdsearch(char *str)\n',

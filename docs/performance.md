@@ -165,9 +165,10 @@ held-spare budgets are unchanged; no heap allocation was added.
 ## P4: cursor and search scanning
 
 The long-line virtual column previously walked backward to find a newline,
-then walked the same prefix forward to sum widths. It now sums widths while
-walking backward once. This preserves delayed screen wrapping and unsigned
-virtual columns without adding cache state.
+then walked the same prefix forward to sum widths. It now walks back to the
+line start, counts the plain prefix as one run (`vi_plain_run()`) and sums
+widths only from the first tab or expanded byte. This preserves delayed screen
+wrapping and unsigned virtual columns without adding cache state.
 
 Search called `memcmp()` at every candidate start. It now first checks the
 initial pattern byte and the first byte different from it, falling back to

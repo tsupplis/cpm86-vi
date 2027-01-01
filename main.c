@@ -198,22 +198,62 @@ static void padrow(int row, int col) {
         screenerror();
 }
 
+/* The frame on screen: its top and the end of file when it was built. */
+static char *drawn_top, *drawn_end;
+
+int updateinserted(unsigned n) {
+    char *p = vi_curs_char;          /* first character after the new ones */
+    unsigned tail, i;
+    unsigned col = (unsigned)vi_curs_col; /* the cursor was here before */
+    int c;
+
+    if (drawn_top != vi_top_char || drawn_end + n != vi_file_end ||
+        vi_curs_vcol != (unsigned long)col)
+        return 0;
+    for (tail = 0; p + tail < vi_file_end && p[tail] != '\n'; tail++)
+        if (col + n + tail + 1 >= (unsigned)vi_columns)
+            return 0;
+    if (col + n + tail + 1 >= (unsigned)vi_columns)
+        return 0;
+    for (i = 0; i < n + tail; i++) {
+        c = (unsigned char)p[(int)i - (int)n];
+        if (c < ' ' || vi_char_width[c] != 1)
+            return 0;
+    }
+    if (!vi_screen_load(VI_SCREEN_REAL, (int)vi_curs_row, screen_line))
+        screenerror();
+    memcpy(screen_line + col, p - n, n + tail);
+    if (!vi_screen_store(VI_SCREEN_REAL, (int)vi_curs_row, screen_line))
+        screenerror();
+    windgoto((int)vi_curs_row, (int)col);
+    windputrun(screen_line + col, n + tail);
+    drawn_end = vi_file_end;
+    vi_bot_char += n;
+    vi_curs_col += n;
+    vi_curs_vcol += n;
+    return 1;
+}
+
 static void filetonext(void) {
     int row, col;
-    unsigned position = 0, endscreen;
+    unsigned position = 0, endscreen, run;
     char *memp = vi_top_char;
     char *lastmemp = vi_top_char;
     char extra[16];
     int nextra = 0;
     int c;
     int n;
-    unsigned lcol = 0; /* line column; only its tab-stop phase matters */
-    /* A tab needs its line column; find it only when a tab appears. */
-    int known = vi_top_char == vi_file_mem || vi_top_char[-1] == '\n';
+    /* lcol is the line column of colp, the last point where it was needed;
+     * NULL until a tab asks, when the top row starts inside a line. */
+    unsigned lcol = 0;
+    char *colp = vi_top_char == vi_file_mem || vi_top_char[-1] == '\n'
+                     ? vi_top_char : NULL;
 
     /* The number of rows shown is Rows-1. */
     /* The last line is the status/command line. */
     endscreen = (vi_rows - 1) * vi_columns;
+    drawn_top = vi_top_char;
+    drawn_end = vi_file_end;
 
     row = col = 0;
     while (position < endscreen && (memp < vi_file_end || nextra > 0)) {
@@ -228,26 +268,41 @@ static void filetonext(void) {
         if (nextra > 0)
             c = extra[--nextra];
         else {
+            if (col < vi_columns) {
+                /* Plain characters: copy the run up to the row end at once. */
+                run = (unsigned)(vi_columns - col);
+                if (run > (unsigned)(vi_file_end - memp))
+                    run = (unsigned)(vi_file_end - memp);
+                run = (unsigned)(vi_plain_run(memp, memp + run) - memp);
+                if (run) {
+                    memcpy(screen_line + col, memp, run);
+                    memp += run;
+                    col += (int)run;
+                    position += run;
+                    if (col == vi_columns)
+                        padrow(row, col);
+                    continue;
+                }
+            }
             lastmemp = memp;
             c = (unsigned)(0xff & (*memp++));
             /* when getting a character from the file, we */
             /* may have to turn it into something else on */
             /* the way to putting it into 'Nextscreen'. */
-            if (c == '\t' && !known) {
-                lcol = (unsigned)vi_line_column(lastmemp);
-                known = 1;
-            }
-            n = VI_WIDTH(c, lcol);
-            lcol += n;
-            if (c == '\n') {
-                lcol = 0;
-                known = 1;
-            } else if (c == '\t') {
-                /* blanks up to the next tab stop */
+            if ((n = vi_char_width[c]) <= 1)
+                ; /* ordinary character: nothing to do per keystroke */
+            else if (c == '\t') {
+                /* Blanks up to the next tab stop. The column is summed
+                 * only here, from the last point where it was known. */
+                lcol = (unsigned)(colp ? vi_column_from(colp, (unsigned long)lcol, lastmemp)
+                                       : vi_line_column(lastmemp));
+                n = VI_WIDTH(c, lcol);
+                lcol += n;
+                colp = memp;
                 for (nextra = 0; nextra < n - 1; nextra++)
                     extra[nextra] = ' ';
                 c = ' ';
-            } else if (n > 1) {
+            } else {
                 const char *p;
                 nextra = 0;
                 p = vi_char_text((unsigned char)c);
@@ -259,6 +314,8 @@ static void filetonext(void) {
         }
 
         if (c == '\n') {
+            colp = memp;
+            lcol = 0;
             if (col < vi_columns)
                 padrow(row, col);
             row++;

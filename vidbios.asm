@@ -45,10 +45,19 @@ vi_bios_cursor_ proc near
     push di
     push ds
     push es
-    mov cx,0607h
-    cmp word ptr [bp+4],0
-    jne vb_cursor
     mov cx,2000h
+    cmp word ptr [bp+4],0
+    je vb_cursor
+    ; Underline at the bottom of the cell: scan lines 6-7 of 8 on colour
+    ; adapters, 11-12 of 14 on the monochrome adapter (video mode 7).
+    mov ah,0fh
+    push bp
+    int 10h
+    pop bp
+    mov cx,0607h
+    cmp al,7
+    jne vb_cursor
+    mov cx,0b0ch
 vb_cursor:
     mov ah,1
     push bp

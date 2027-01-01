@@ -245,6 +245,20 @@ def check_viewport(work):
           flush=True)
 
 
+def check_typing(work):
+    """Typed characters update one row in place; every state must still match
+    the model, including at the right edge and next to tabs and wide bytes."""
+    for columns in (20, 80):
+        for content in (b'0123456789\n\nend\n', b'\tab\x01cd\nxy\n', b''):
+            for at in ('', 'l', '$', 'A', 'j'):
+                for count in range(0, columns + 4, 3):
+                    start = at if at == 'A' else at + 'i'
+                    run(work, content, start + 'q' * count, 10, columns)
+                    run(work, content, start + 'q' * count + r'\e', 10, columns)
+    print('PASS: typed characters keep the display exact up to and past the '
+          'right edge', flush=True)
+
+
 def check_display_cost(work):
     def document_cells(keys, content=LINES):
         result = run(work, content, keys)
@@ -290,7 +304,9 @@ def check_random_sessions(work):
                 '^F', '^B', '^D', '^U', '<U>', '<D>', '<L>', '<R>', '<H>', '<E>',
                 '<P>', '<N>', r'ia b\e', r'Ax\ry\e', r'o\tz\e', r'Oq\e',
                 r'iab<L>c<U>d\e', r'Rxy\b\e', 'rZ', r'cwnew\e', 'dw', r'/the\r',
-                'n', r'?if\r', 'm', "'", r'\e', r'i\b\bzz\r\e']
+                'n', r'?if\r', 'm', "'", r'\e', r'i\b\bzz\r\e',
+                r'ihello world\e', r'A more text here\e', r'ix\e', r'$i12\e',
+                r'0iabcdefghijklmnopqrstuvwxyz0123456789\e', r'ia\tb\e']
     for seed in range(40):
         rng = random.Random(seed)
         keys = ''.join(rng.choice(alphabet) for _ in range(120))
@@ -319,7 +335,7 @@ def main():
         build(work)
         checks = {'semantics': check_semantics, 'loading': check_loading,
                   'tabs': check_tabs, 'viewport': check_viewport,
-                  'display': check_display_cost,
+                  'typing': check_typing, 'display': check_display_cost,
                   'moves': check_tail_moves, 'search': check_far_search,
                   'random': check_random_sessions}
         for name in sys.argv[1:] or checks:

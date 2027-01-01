@@ -313,11 +313,13 @@ def main():
     for name, signatures in (
             ('linefunc.c', ('unsigned vi_byte_span(', 'unsigned long vi_count_digit(',
                             'char *nextline(', 'char *prevline(',
+                            'char *vi_plain_run(', 'unsigned long vi_column_from(',
                             'unsigned long vi_line_column(', 'char *coladvance(',
                             'static char *fwdsearch(char *str)\n',
                             'static char *bcksearch(char *str)\n')),
             ('misccmds.c', ('unsigned long cntlines(', 'void fileinfo(', 'void gotoline(')),
-            ('edit.c', ('static void donormal(int c)\n', 'static void cursor_position(',
+            ('edit.c', ('static void donormal(int c)\n', 'static void cursor_cells(',
+                        'static void cursor_position(',
                         'static char *next_screen_row(', 'void cursupdate(',
                         'int oneup(', 'int onedown('))):
         contents = (ROOT / name).read_text()
