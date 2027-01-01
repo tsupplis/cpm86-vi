@@ -77,7 +77,6 @@ int windscroll(int top, int bottom, int lines) {
 
 /* Input ends the run from the keyboard wait, as a user walking away would. */
 void windrefreshcursor(void) { if (key_next >= key_count) longjmp(finished, 1); }
-void vi_key_idle(void) {}
 int vi_bios_key_ready(void) { return key_next < key_count; }
 int vi_bios_key_read(void) { return keys[key_next++]; }
 

@@ -274,7 +274,10 @@ when its bytes are already waiting; a lone ESC stays Escape. The keyboard
 module selects the appropriate backend internally. Concurrent BDOS input uses
 function 6 with `DL=FDh`. The CP/M keyboard backend disables function-key
 expansion during initialization and restores it on exit.
-Legacy CP/M/DOS input paths remain. `main.c` owns keyboard initialization
+Every backend waits in one blocking call and never polls in a loop: INT 16h
+AH=00h for BIOS builds, function 6/FDh on BDOS 3 and later, and the BIOS
+console input through BDOS function 50 on CP/M-86 1.x, whose function 6 cannot
+wait. The display callback runs once before a wait. `main.c` owns keyboard initialization
 and registers cleanup with `atexit`, injecting display maintenance as a callback.
 `window.c` calls only the display backends and OS query; DOS Plus restoration
 is gated inside `vidcpm.asm` and never invoked on concurrent systems.

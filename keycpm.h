@@ -7,5 +7,4 @@ void vi_cpm_key_close(void);
 /* wait=0 polls and returns -1 when empty; wait=1 blocks. Consumes a key. */
 int vi_cpm_key_read(int wait);
 /* Idle after an empty blocking poll; a no-op outside classic CP/M-86. */
-void vi_cpm_key_idle(void);
 #endif

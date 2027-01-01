@@ -4,14 +4,23 @@
 #include "oscpm.h"
 #include "sgtty.h"
 extern int bdos(int fn, int argument);
-extern void vi_key_idle(void);
 
 static int concurrent_keys;
-static int classic_idle;
+static int bdos_waits; /* BDOS 3+: function 6/FDh blocks */
 
 #define GETCH_BUFLEN 64
 static char getch_buffer[GETCH_BUFLEN];
 static int getch_size, getch_offset;
+
+/* Wait in the OS for a key, without echo. BDOS 3 and later have a waiting
+ * direct console input. BDOS 2 (CP/M-86 1.x) has none: ask the BIOS console
+ * input (entry 3) through function 50; its argument is {entry, CX, DX}. */
+static int blocking_read(void) {
+    static char conin[5] = {3, 0, 0, 0, 0};
+    if (bdos_waits)
+        return bdos(6, 253) & 255;
+    return bdos(50, (int)conin) & 255;
+}
 
 static int legacy_read(int wait) {
     int c, d;
@@ -21,10 +30,10 @@ static int legacy_read(int wait) {
         getch_offset = (getch_offset + 1) % GETCH_BUFLEN;
         return c;
     }
-    while (!(c = bdos(6, 0xFF))) {
+    if (!(c = bdos(6, 0xFF))) {
         if (!wait)
             return -1;
-        vi_cpm_key_idle();
+        c = blocking_read();
     }
     while (getch_size < GETCH_BUFLEN && (d = bdos(6, 0xFF))) {
         getch_buffer[(getch_offset + getch_size) % GETCH_BUFLEN] = d;
@@ -37,7 +46,7 @@ static int concurrent_read(void) {
     static unsigned char codes[] = {0xC8, 0xD0, 0xCB, 0xCD, 0xC7,
                                     0xCF, 0xC9, 0xD1, 0xD2};
     int c, i;
-    c = bdos(6, 253) & 255; /* OS wait: suspend until a character arrives. */
+    c = blocking_read();
     for (i = 0; i < (int)sizeof codes; i++)
         if (c == codes[i])
             return VI_KEY_UP + i;
@@ -48,7 +57,7 @@ int vi_cpm_key_init(void) {
     unsigned identity;
     struct sgttyb stty;
     identity = vi_cpm_os_identity();
-    classic_idle = (identity & 255) < 0x30;
+    bdos_waits = (identity & 255) >= 0x30;
     concurrent_keys = (identity & 255) >= 0x30 && ((identity >> 8) & 5) != 0;
     /* Classic BDOS 2 buffers typeahead that BDOS 6 cannot retrieve.
      * RAW keeps normal C output on the same direct console interface
@@ -69,7 +78,6 @@ void vi_cpm_key_close(void) {
         bdos(2, '7');
     }
     concurrent_keys = 0;
-    classic_idle = 0;
     getch_size = getch_offset = 0;
 }
 
@@ -81,7 +89,3 @@ int vi_cpm_key_read(int wait) {
     return concurrent_read();
 }
 
-void vi_cpm_key_idle(void) {
-    if (classic_idle)
-        vi_key_idle();
-}

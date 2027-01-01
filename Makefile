@@ -52,31 +52,31 @@ all: vicp52.cmd vicp100.cmd vicpbios.cmd \
 # --------------------------------------------------------------------
 # Binary Link Targets
 # --------------------------------------------------------------------
-vicp52.cmd: $(SHARED_OBJS) yankcpm.o cmdline.o savecp.o edit.o wincp52.o keycp52.o keycpm.o keywait.o vidcpm.o oscpm.o
+vicp52.cmd: $(SHARED_OBJS) yankcpm.o cmdline.o savecp.o edit.o wincp52.o keycp52.o keycpm.o vidcpm.o oscpm.o
 	$(LD) $(CPM86_LDFLAGS) -o $@ $(filter %.o,$^)
 	$(CMDMOD) -t DATA -n f000 -m 10000 $@ 1
 	$(CMDMOD) -t EXTRA -n 10000 -m 10000 $@ 2
 
-vicp100.cmd: $(SHARED_OBJS) yankcpm.o cmdline.o savecp.o edit.o wincp100.o keycp100.o keycpm.o keywait.o vidcpm.o oscpm.o
+vicp100.cmd: $(SHARED_OBJS) yankcpm.o cmdline.o savecp.o edit.o wincp100.o keycp100.o keycpm.o vidcpm.o oscpm.o
 	$(LD) $(CPM86_LDFLAGS) -o $@ $(filter %.o,$^)
 	$(CMDMOD) -t DATA -n f000 -m 10000 $@ 1
 	$(CMDMOD) -t EXTRA -n 10000 -m 10000 $@ 2
 
 # CP/M-86 binary using the PC BIOS window/keyboard implementation
-vicpbios.cmd: $(SHARED_OBJS) yankcpm.o cmdline.o savecp.o edit.o wincpbio.o keycpbio.o keybios.o vidbios.o keycpm.o keywait.o vidcpm.o oscpm.o
+vicpbios.cmd: $(SHARED_OBJS) yankcpm.o cmdline.o savecp.o edit.o wincpbio.o keycpbio.o keybios.o vidbios.o keycpm.o vidcpm.o oscpm.o
 	$(LD) $(CPM86_LDFLAGS) -o $@ $(filter %.o,$^)
 	$(CMDMOD) -t DATA -n f000 -m 10000 $@ 1
 	$(CMDMOD) -t EXTRA -n 10000 -m 10000 $@ 2
 
 vicp52.cmd vicp100.cmd vicpbios.cmd: Makefile
 
-vid1bios.com: $(TINY_OBJS) keybios.o keywait.o vidbios.o yankcopy.o yankd1c.o
+vid1bios.com: $(TINY_OBJS) keybios.o vidbios.o yankcopy.o yankd1c.o
 	$(LD) $(DOS11_LDFLAGS) -o $@ $^
 
-vid1bios.exe: $(SHARED_OBJS) yankd11.o cmddos.o savedos.o edit.o wind1bio.o keydos.o keybios.o keywait.o vidbios.o
+vid1bios.exe: $(SHARED_OBJS) yankd11.o cmddos.o savedos.o edit.o wind1bio.o keydos.o keybios.o vidbios.o
 	$(LD) $(DOS11_LDFLAGS) -o $@ $^
 
-vid2bios.exe: $(SHARED_OBJS) yankd20.o cmddos.o savedos.o edit.o wind2bio.o keydos.o keybios.o keywait.o vidbios.o
+vid2bios.exe: $(SHARED_OBJS) yankd20.o cmddos.o savedos.o edit.o wind2bio.o keydos.o keybios.o vidbios.o
 	$(LD) $(DOS20_LDFLAGS) -o $@ $^
 
 # --------------------------------------------------------------------
@@ -181,9 +181,6 @@ keycpbio.o: keyboard.c keyboard.h keycpm.h keybios.h
 
 keydos.o: keyboard.c keyboard.h keybios.h
 	$(CC) $(CFLAGS) -target=dos2 -c -o $@ keyboard.c
-
-keywait.o: keywait.asm
-	$(CC) -c -o $@ $<
 
 keycpm.o: keycpm.c keycpm.h keyboard.h oscpm.h
 	$(CC) $(CFLAGS) -target=cpm86 -c -o $@ keycpm.c

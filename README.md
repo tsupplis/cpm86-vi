@@ -2,7 +2,7 @@
 
 A port of **STevie** (ST Editor for VI Enthusiasts, by Tim Thompson) to
 **CP/M-86** and **MS-DOS 1.1** on IBM-PC compatible hardware, compiled with
-**Aztec C v4.2**.
+**Aztec C v4.3**.
 
 ![vi running under CP/M-86](images/vi.png)
 
@@ -35,9 +35,8 @@ emulator, no ANSI.SYS required.
 - Two keyboard input paths, selected at compile time:
   - **BDOS function 6** (`__CPM86__` + `__VTCMD__` builds) — a 64-byte ring
     buffer so fast typists don't lose keystrokes
-  - **Direct PC BIOS** `INT 16h` (`__PCBIOS__` builds) — polled rather than
-    blocking, so the cursor position can be re-asserted while waiting (see
-    below)
+  - **Direct PC BIOS** `INT 16h` (`__PCBIOS__` builds)
+  - Both wait in one blocking call, see [Keyboard waiting](#keyboard-waiting)
 - Composite / extended key support: arrow keys, Home, End, PgUp, PgDn, in
   normal and insert mode
 - Console scrolling (BIOS window scroll, VT100 scrolling region, VT52 line
@@ -403,20 +402,18 @@ with the `.EXE` build.
 
 ## Keyboard waiting
 
-| System | Build | Waits for a key by |
-|---|---|---|
-| Concurrent CP/M, Concurrent DOS | any `.cmd` | BDOS 6 with `DL=FDh`: the OS suspends the task |
-| CP/M-86 1.x | any `.cmd` | polling, with `HLT` between polls |
-| DOS Plus | any `.cmd` | polling, without `HLT` |
-| PC-DOS, DOS Plus, Concurrent DOS | DOS `.com`/`.exe` | polling INT 16h, with `HLT` between polls |
+Every build waits for a key in one blocking call; there is no polling loop.
 
-On Concurrent systems (BDOS >= 3.0) every CP/M build reads navigation keys
-through the BDOS and restores function-key expansion on exit. Prefer a `.cmd`
-build there, and VT52 on native Concurrent CP/M consoles: the DOS binaries
-poll the BIOS and only halt until the next interrupt. After `HLT`, a key that
-arrived between poll and halt can wait one timer tick. BIOS builds poll
-because CP/M-86's background status update can move the BIOS cursor; the
-cursor is re-asserted on each poll.
+| Build | System | Blocking call |
+|---|---|---|
+| DOS `.com`/`.exe` | any | INT 16h AH=00h |
+| CP/M BIOS `.cmd` | CP/M-86 1.x, DOS Plus | INT 16h AH=00h |
+| CP/M VT `.cmd` | CP/M-86 1.x | BIOS console input through BDOS 50 (BDOS 2 has no waiting function 6) |
+| CP/M VT `.cmd` | DOS Plus | BDOS 6 with `DL=FDh` |
+| any `.cmd` | Concurrent CP/M, Concurrent DOS | BDOS 6 with `DL=FDh`, which also delivers the navigation keys |
+
+On Concurrent systems (BDOS >= 3.0) the CP/M builds restore function-key
+expansion on exit. Prefer VT52 on native Concurrent CP/M consoles.
 
 `keyboard.c` owns input selection, buffering, key decoding and the CP/M
 command-key mappings (`keyboard.h`). Module boundaries are in

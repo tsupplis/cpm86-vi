@@ -2,7 +2,6 @@
 #include "keyboard.h"
 #ifdef __MSDOS__
 #define __PCBIOS__
-extern void vi_key_idle(void);
 #endif
 #ifdef __CPM86__
 #include "keycpm.h"
@@ -22,22 +21,13 @@ static int source(int wait) {
     int c, al, ah;
 
     for (;;) {
-        /* Don't block in INT 16h: CP/M-86's background clock/status
-         * update can reposition the BIOS cursor while we're blocked,
-         * with no chance for us to correct it until a key arrives.
-         * Poll instead, refreshing the cursor on each iteration. Classic
-         * CP/M-86 and DOS idle until a keyboard/timer interrupt between
-         * polls. */
-        while (!vi_bios_key_ready()) {
+        /* Block in INT 16h: a multitasking kernel turns that into a real
+         * wait for this task. */
+        if (!vi_bios_key_ready()) {
             if (!wait)
                 return -1;
             if (wait_hook)
                 (*wait_hook)();
-#ifdef __CPM86__
-            vi_cpm_key_idle();
-#else
-            vi_key_idle();
-#endif
         }
         c = vi_bios_key_read();
         al = c & 0xff;

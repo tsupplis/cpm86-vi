@@ -160,6 +160,21 @@ def scrolling(machine, program, system):
     expect('delete line', 'jello', 'mello')
     keys('u')
     expect('insert line', 'tello', 'jello')
+    def press(name, count):                           # real navigation keys
+        for start in range(0, count, 4):
+            for _ in range(min(4, count - start)):
+                machine.command('key ' + name)
+                machine.command('c 80000')
+            machine.command('c 1000000')
+    if program == 'vicp100.cmd':
+        return                # its keys are VT52 here: ESC A would append
+    press('down', rows - 1)
+    expect('down arrow', 'jello', 'mello')
+    press('pageup', 1)
+    expect('page up', 'tello', 'jello')
+    press('pagedown', 1)
+    press('up', rows - 1)
+    expect('up arrow', 'tello', 'jello')
 
 def pce_case(base, program, system):
     work=base/system;work.mkdir()

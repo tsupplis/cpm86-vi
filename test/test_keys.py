@@ -26,17 +26,11 @@ PROBE = r'''
 #include "keyboard.h"
 #include "sgtty.h"
 static int version, keys[128], count, offset, reads, bios_reads, waits;
-static int expansions, resets, modes, idle_calls;
+static int expansions, resets, modes, blocks;
 static int is_concurrent(void) {
     return (version & 255) >= 0x30 && ((version >> 8) & 5);
 }
 static void queue(int key) { assert(count < 128); keys[count++] = key; }
-void vi_key_idle(void) {
-#ifdef __CPM86__
-    assert((version & 255) < 0x30);
-#endif
-    idle_calls++; queue('z');
-}
 static int take_key(void) {
     int key;
     assert(offset < count); key = keys[offset++];
@@ -46,10 +40,7 @@ static int take_key(void) {
 }
 static void on_wait(void) {
     waits++;
-#ifdef __CPM86__
-    /* DOS Plus has no idle: its key arrives during the display callback. */
-    if ((version & 255) >= 0x30) queue('z');
-#endif
+    queue('z');                 /* the key arrives while waiting */
 }
 unsigned vi_cpm_os_identity(void) { return version; }
 int ioctl(int fd, int request, struct sgttyb *s) {
@@ -65,10 +56,17 @@ int bdos(int fn, int arg) {
         expansions++; return 0;
     }
     if (fn == 11) { assert(is_concurrent()); return count ? 255 : 0; }
-    assert(fn == 6);
-    assert(arg == (is_concurrent() ? 253 : 255));
+    if (fn == 50) {             /* CP/M-86 1.x: BIOS console input */
+        assert((version & 255) < 0x30);  /* argument: near pointer, 8086 only */
+        arg = 253;
+    } else {
+        assert(fn == 6);
+        assert(arg == 255 || (arg == 253 && (version & 255) >= 0x30));
+        assert(!is_concurrent() || arg == 253);
+    }
     reads++;
-    if (!count) { assert(arg == 255); return 0; }
+    if (arg == 253 && !count) { blocks++; queue('z'); } /* arrives while blocked */
+    if (!count) return 0;
     key = keys[offset++];
     if (offset == count) count = offset = 0;
     return key;
@@ -114,13 +112,9 @@ int main(void) {
         assert(expansions == (is_concurrent() ? 2 : 0));
         assert(vi_key_peek() == -1 && waits == 0);
 #ifdef __VTCMD__
-        before = idle_calls;
-        if ((version & 255) < 0x30) {
-            assert(vi_key_read() == 'z');
-            assert(idle_calls == before + 1);
-        }
-        before = idle_calls;
-        assert(vi_key_peek() == -1 && idle_calls == before);
+        blocks = 0;             /* an empty blocking read waits in the OS */
+        assert(vi_key_read() == 'z' && blocks == 1);
+        assert(vi_key_peek() == -1 && blocks == 1);
 #endif
         queue('a'); queue('b'); queue(233);
         expect('a'); expect('b'); expect(233);
@@ -168,15 +162,8 @@ int main(void) {
 #endif
 #if defined(__PCBIOS__) || defined(__MSDOS__)
         if(!is_concurrent()) {
-            int idle_before = idle_calls;
             queue(0x3b00); assert(vi_key_peek() == -1 && waits == 0);
-            assert(idle_calls == idle_before);
             assert(vi_key_read() == 'z' && waits == 1);
-#ifdef __CPM86__
-            assert(idle_calls == idle_before + ((version & 255) < 0x30));
-#else
-            assert(idle_calls == idle_before + 1);
-#endif
         }
 #endif
         decode('x','x',0);
