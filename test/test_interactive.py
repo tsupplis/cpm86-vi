@@ -82,6 +82,18 @@ class Machine:
         (self.directory / 'screen.txt').write_text(text)
         return text
 
+    def cursor(self):
+        """Hardware cursor (row, column), read from the video controller."""
+        def port(name):
+            return int(self.command('i ' + name).decode('latin-1').split(':')[1].split()[0], 16)
+        index = port('3d4')                   # the guest may be mid-sequence
+        value = 0
+        for register in (0x0e, 0x0f):
+            self.command('o 3d4 %x' % register)
+            value = value * 256 + port('3d5')
+        self.command('o 3d4 %x' % index)
+        return divmod(value, 80)
+
     def until_screen(self, pattern, boot=False):
         answered = set()
         for _ in range(240):
@@ -237,6 +249,13 @@ def pce_case(base, program, system):
         machine.command('key esc');machine.command('c 100000')
         if program != 'vicp100.cmd':
             assert 'jello' in machine.screen(), ('navigation',system,program,machine.screen())
+        if 'bios' in program:
+            # These builds own the cursor. It must still be on the text after
+            # more than a second idle: CP/M-86 redraws its status line every
+            # second and then restores the cursor position it knows about.
+            machine.type('0lll')              # column 3 of row 0
+            for _ in range(10):machine.command('c 1000000')
+            assert machine.cursor() == (0, 3), ('idle cursor',system,program,machine.cursor())
         machine.type(':wq\n');machine.command('c 1000000')
         machine.until_screen(r'^B>\s*$')
         machine.type(stem+' check.txt\n');machine.command('c 1000000')

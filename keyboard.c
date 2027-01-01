@@ -21,27 +21,18 @@ static int source(int wait) {
     int c, al, ah;
 
     for (;;) {
-#ifdef __CPM86__
-        /* Not reached on Concurrent systems or BDOS 4.1 and later, which
-         * read keys from the BDOS. CP/M-86 1.x moves the BIOS cursor behind
-         * a program blocked in INT 16h (seen: left at row 3, column 0), so
-         * poll and re-assert it on every pass. */
-        while (!vi_bios_key_ready()) {
-            if (!wait)
-                return -1;
-            if (wait_hook)
-                (*wait_hook)();
-        }
-#else
-        /* DOS: block in INT 16h, which a multitasking kernel turns into a
-         * real wait for this task. */
+        /* Check once, then block in INT 16h, which a multitasking kernel
+         * turns into a real wait for this task. The display callback runs
+         * once before the wait; on CP/M-86 1.x it is what keeps the cursor
+         * in place while blocked (windrefreshcursor). CP/M builds do not
+         * come here on Concurrent systems or BDOS 4.1 and later, which read
+         * keys from the BDOS. */
         if (!vi_bios_key_ready()) {
             if (!wait)
                 return -1;
             if (wait_hook)
                 (*wait_hook)();
         }
-#endif
         c = vi_bios_key_read();
         al = c & 0xff;
         ah = (c >> 8) & 0xff;

@@ -27,6 +27,9 @@ PROBE = r'''
 #include "sgtty.h"
 static int version, keys[128], count, offset, reads, bios_reads, waits;
 static int expansions, resets, modes, blocks;
+/* BIOS keyboard model: polls that found no key, the most allowed in the
+ * current wait (-1: any), and reads that had to block. */
+static int empty_polls, poll_limit = -1, bios_blocks;
 /* Keys come from BDOS 6/FDh, function-key expansion off, on Concurrent
  * systems and on BDOS 4.1 or later (DOS Plus). */
 static int bdos_system(void) {
@@ -41,10 +44,7 @@ static int take_key(void) {
     bios_reads++;
     return key;
 }
-static void on_wait(void) {
-    waits++;
-    queue('z');                 /* the key arrives while waiting */
-}
+static void on_wait(void) { waits++; }
 unsigned vi_cpm_os_identity(void) { return version; }
 int ioctl(int fd, int request, struct sgttyb *s) {
     assert(fd == 0 && request == TIOCSETP);
@@ -74,8 +74,17 @@ int bdos(int fn, int arg) {
     if (offset == count) count = offset = 0;
     return key;
 }
-int vi_bios_key_read(void) { return take_key(); }
-int vi_bios_key_ready(void) { return count != 0; }
+int vi_bios_key_read(void) {
+    if (!count) { bios_blocks++; queue('z'); } /* arrives while blocked */
+    return take_key();
+}
+int vi_bios_key_ready(void) {
+    if (!count) {
+        empty_polls++;
+        assert(poll_limit < 0 || empty_polls <= poll_limit); /* no poll loop */
+    }
+    return count != 0;
+}
 #include "keys.c"
 static void expect(int value) {
     int before = reads + bios_reads;
@@ -168,7 +177,12 @@ int main(void) {
 #if defined(__PCBIOS__) || defined(__MSDOS__)
         if(!bdos_system()) {
             queue(0x3b00); assert(vi_key_peek() == -1 && waits == 0);
+            /* An empty wait is one check, the display callback once, then
+             * one blocking BIOS read: never a polling loop. */
+            empty_polls = bios_blocks = 0; poll_limit = 1;
             assert(vi_key_read() == 'z' && waits == 1);
+            assert(empty_polls == 1 && bios_blocks == 1);
+            poll_limit = -1;
         }
 #endif
         decode('x','x',0);

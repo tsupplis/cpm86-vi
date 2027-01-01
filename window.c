@@ -10,6 +10,7 @@
 #ifdef __CPM86__
 #include "oscpm.h"
 #include "vidcpm.h"
+extern int bdos(int fn, int argument);
 #endif
 #include "gitver.h"
 
@@ -255,11 +256,23 @@ void windgoto(int r, int c) {
     vi_bios_goto(r, c);
 }
 
-/* Re-issue our last known cursor position, without changing it. Used by
- * getch() to fight the background clock/status update at high frequency
- * while polling for a keystroke, instead of trusting a single BIOS call
- * to survive an arbitrarily long wait. */
-void windrefreshcursor(void) { windgoto(cur_row, cur_col); }
+/* Runs once before a key wait that blocks in the BIOS: re-issue our cursor
+ * position without changing it, and on CP/M give it to the CP/M console too.
+ * CP/M-86 1.x redraws its status line every second (TIMERINT in its BIOS,
+ * on INT 1Ch) and then restores the cursor position its own console last
+ * set. We draw through INT 10h behind that console, so without this the
+ * cursor jumps to where CP/M's last output ended. The sequence is the
+ * console's cursor address, ESC Y row+32 column+32, sent by direct console
+ * output (BDOS 6). */
+void windrefreshcursor(void) {
+#ifdef __CPM86__
+    bdos(6, 27);
+    bdos(6, 'Y');
+    bdos(6, cur_row + ' ');
+    bdos(6, cur_col + ' ');
+#endif
+    windgoto(cur_row, cur_col);
+}
 
 void windclose(void) {
     windclear();
