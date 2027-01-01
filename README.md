@@ -71,28 +71,32 @@ management (DOS 1.1 images use `mtools`' `mcopy`/`mdir` instead).
 # Build all six variants
 make
 
-# Build and package as a zip for distribution
-make dist          # produces vi.zip
+# Build and package for distribution
+make dist          # produces vi.zip and disks.zip
 
 # Copy CP/M-86 binaries to a CP/M-86 test disk image
 make cpmtest.img
 
-# Copy the DOS binary to a PC-DOS 1.1 test disk image
+# Copy the DOS binaries to a PC-DOS 1.1 test disk image
 make dostest.img
 
 # Run under the PCE CP/M-86 emulator (or emu2 from cpm86-crossdev)
 make cpm86test
 ```
 
-The small CP/M test disk includes the VT52 and BIOS `.CMD` builds, the
-DOS 1 `.COM` and the DOS 2 `.EXE` for DOS-compatible kernels. All six builds
-are in the ZIP. The DOS test disk includes both DOS 1 formats and DOS 2;
-DOS 1 is also installed there as `VI.COM` and `VI.EXE`. DOS chooses `.COM`
-first when an extension is omitted: use `VI.EXE` or `VID1BIOS.EXE` explicitly
-for the larger buffer.
+Five programs are distributed. `vid1bios.exe` is built and tested only.
 
-`make dist` also produces `disks.zip`, containing `dos.img` and `cpm86.img`.
-These are byte-for-byte copies of `dostest.img` and `cpmtest.img`, respectively.
+| Package | Programs |
+| ------- | -------- |
+| `vi.zip`, `cpmtest.img` | `vicp52.cmd`, `vicp100.cmd`, `vicpbios.cmd`, `vid1bios.com`, `vid2bios.exe` |
+| `dostest.img` | `vid1bios.com`, `vid2bios.exe` |
+
+Both disks also hold `test.txt`. Each disk rule prints the directory of the
+image it wrote. `cpmtest.img` is stored in physical track order: convert it
+with `tools/pack_floppy_order.py untwist` before reading it with cpmtools.
+
+`disks.zip` contains `dos.img` and `cpm86.img`, byte-for-byte copies of
+`dostest.img` and `cpmtest.img`.
 
 Each build embeds the current `git describe` output (or `unknown` outside a
 git checkout) as the version shown by the `:v` command; see `gitver.h`
@@ -406,15 +410,15 @@ with the `.EXE` build.
 
 ## Keyboard waiting
 
-Every build waits for a key in one blocking call, except the CP/M BIOS build
-on CP/M-86 1.x. No build halts the processor.
+Every build waits for a key in one blocking call. None polls or halts the
+processor.
 
 | Build | System | Wait |
 |---|---|---|
 | DOS `.com`/`.exe` | any | INT 16h AH=00h |
 | any `.cmd` | Concurrent CP/M, Concurrent DOS, and BDOS 4.1 or later (DOS Plus) | BDOS 6 with `DL=FDh`, which also delivers the navigation keys as single codes |
 | CP/M VT `.cmd` | CP/M-86 1.x | BIOS console input through BDOS 50 (BDOS 2 has no waiting function 6) |
-| CP/M BIOS `.cmd` | CP/M-86 1.x | polls INT 16h AH=01h and re-asserts the cursor on each pass: CP/M-86 moves the BIOS cursor behind a program blocked in INT 16h |
+| CP/M BIOS `.cmd` | CP/M-86 1.x | INT 16h AH=00h, after sending the cursor position to the CP/M console (`ESC Y`): CP/M-86 redraws its status line every second and then restores the cursor position its own console last set |
 
 On those systems the CP/M builds switch function-key expansion off while they
 run and restore it on exit. Prefer VT52 on native Concurrent CP/M consoles.

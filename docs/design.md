@@ -287,13 +287,16 @@ module selects the appropriate backend internally. On Concurrent systems and
 on BDOS 4.1 or later (DOS Plus) every CP/M build reads function 6 with
 `DL=FDh`: the backend switches function-key expansion off at initialization,
 which makes navigation keys arrive as single codes, and restores it on exit.
-Backends wait in one blocking call: INT 16h AH=00h for DOS builds, function
-6/FDh on BDOS 3 and later, and the BIOS console input through BDOS function 50
-on CP/M-86 1.x, whose function 6 cannot wait. The display callback runs once
-before such a wait. The exception is the CP/M BIOS build on CP/M-86 1.x: it polls
-INT 16h AH=01h and runs the display callback on every pass, because the
-CP/M-86 moves the BIOS cursor behind a program blocked in INT 16h. No
-backend halts the processor. `main.c` owns keyboard initialization
+Every backend waits in one blocking call; none polls or halts the processor.
+BIOS input blocks in INT 16h AH=00h: the DOS builds everywhere, and the CP/M
+BIOS build on CP/M-86 1.x. BDOS key input blocks in function 6/FDh. The VT
+builds elsewhere block in function 6/FDh on BDOS 3 and later, and in the BIOS
+console input through BDOS function 50 on CP/M-86 1.x, whose function 6 cannot
+wait. The display callback runs once before a BIOS wait. In the CP/M BIOS build
+it also sends the cursor address (`ESC Y`) to the CP/M console: the CP/M-86 1.x
+timer handler redraws the status line every second and then restores the
+cursor position its own console last set, which is stale because this build
+draws through INT 10h. `main.c` owns keyboard initialization
 and registers cleanup with `atexit`, injecting display maintenance as a callback.
 `window.c` calls only the display backends and OS query; DOS Plus restoration
 is gated inside `vidcpm.asm` and never invoked on concurrent systems.
