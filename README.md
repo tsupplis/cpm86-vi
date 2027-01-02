@@ -84,12 +84,11 @@ make dostest.img
 make cpm86test
 ```
 
-Five programs are distributed. `vid1bios.exe` is built and tested only.
-
 | Package | Programs |
 | ------- | -------- |
-| `vi.zip`, `cpmtest.img` | `vicp52.cmd`, `vicp100.cmd`, `vicpbios.cmd`, `vid1bios.com`, `vid2bios.exe` |
-| `dostest.img` | `vid1bios.com`, `vid2bios.exe` |
+| `vi.zip` | all six |
+| `cpmtest.img` | `vicp52.cmd`, `vicp100.cmd`, `vicpbios.cmd`, `vid1bios.com`, `vid2bios.exe` |
+| `dostest.img` | `vid1bios.com`, `vid1bios.exe`, `vid2bios.exe` |
 
 Both disks also hold `test.txt`. Each disk rule prints the directory of the
 image it wrote. `cpmtest.img` is stored in physical track order: convert it
@@ -395,15 +394,17 @@ directly and maps them to key codes.
 | `vicpbios.cmd`             | ✅ | ✅ | ✅ | ✅ | ✅ | — | — | ✅ |
 | `vicp52.cmd`               | ✅ | ✅ | ✅ | ✅ | ✅ | — | — | ✅(1) |
 | `vicp100.cmd`              | ✅ | ✅ | ✅ | ✅ | ✅ | — | — | ✅(1) |
-| `vid1bios.com`             | — | — | ✅ | ✅ | ✅ | ✅ | ✅ | ✅(2)|
+| `vid1bios.com`             | — | ✅(3) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅(2)|
 | `vid1bios.exe`             | — | — | ? | ? | ? | ✅ | ? | ✅(2)|
 | `vid2bios.exe`             | — | — | — | ✅  | ✅ | — | ✅ | ✅(2) |
 
 1. keyboard navigation keys need to be configured
 2. 25 lines terminal needed
+3. needs [ccpm86-kernel](https://github.com/tsupplis/ccpm86-kernel) `d8c6539` or later:
+   earlier kernels lose the navigation keys in INT 16h
 
-The DOS 1 `.COM` is freshly verified on PC-DOS 1.1 with 128 KiB RAM;
-its other kernel entries retain earlier `.COM` compatibility results.
+The DOS 1 `.COM` is freshly verified on PC-DOS 1.1 with 128 KiB RAM and on
+CCP/M-86 3.1; its other kernel entries retain earlier `.COM` compatibility results.
 The DOS 1 `.EXE` is verified on PC-DOS 1.1 with 256 KiB RAM and under
 `emu2`. Other DOS-compatible kernels marked `?` have not yet been rechecked
 with the `.EXE` build.
