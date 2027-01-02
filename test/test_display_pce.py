@@ -118,17 +118,17 @@ def main():
     dos = ROOT
     with tempfile.TemporaryDirectory(prefix='vi-display-') as directory:
         work = Path(directory)
-        build(work, ('vid1bios.com', 'vid1bios.exe', 'vicpbios.cmd', 'vid2bios.exe'),
+        build(work, ('vid1tiny.com', 'vid1full.exe', 'vicpbios.cmd', 'vid2full.exe'),
               (ROOT / 'test/dispprb.c').read_text())
         results = []
-        for extension, ram in (('com', 128), ('exe', 256)):
+        for program, ram in (('vid1tiny.com', 128), ('vid1full.exe', 256)):
             for video in ('cga', 'mda'):
                 results.append(check(
-                    work, f'dos11-{extension}-{video}', dos / 'ref/pcdos-1.1.img',
+                    work, f'dos11-{program}-{video}', dos / 'ref/pcdos-1.1.img',
                     dos / 'pcdos.cfg', dos / 'ref/pceexit.com',
-                    'vid1bios.' + extension, video, ram, timing))
+                    program, video, ram, timing))
         exitcmd = ROOT / 'ref/pceexit.cmd'
-        for program in ('vicpbios.cmd', 'vid2bios.exe'):
+        for program in ('vicpbios.cmd', 'vid2full.exe'):
             results.append(check(
                 work, 'dosplus-' + program, ROOT / 'ref/dosplus-1.2.img',
                 ROOT / 'dosplus.cfg', exitcmd, program, 'cga', timing=timing))

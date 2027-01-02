@@ -49,12 +49,53 @@ emulator, no ANSI.SYS required.
 | `vicp52.cmd`    | VT-52 escape sequences (CP/M-86)         | `-target=cpm86 -D__VTCMD__ -D__VT52__` |
 | `vicp100.cmd`   | ANSI / VT-100 escape sequences (CP/M-86) | `-target=cpm86 -D__VTCMD__ -D__VT100__` |
 | `vicpbios.cmd`  | Direct PC BIOS, CP/M-86 `.cmd` binary    | `-target=cpm86 -D__PCBIOS__` |
-| `vid1bios.com`  | Direct PC BIOS, PC-DOS 1.1 compact `.com` | `-target=dos1 -DVI_TINY` for every C object |
-| `vid1bios.exe`  | Direct PC BIOS, PC-DOS 1.1 small-model `.exe` | `-target=dos1` |
-| `vid2bios.exe`  | Direct PC BIOS, PC-DOS 2.0 `.exe` binary | `-target=dos2` |
+| `vid1tiny.com`  | Direct PC BIOS, PC-DOS 1.1 compact `.com` | `-target=dos1 -DVI_TINY` for every C object |
+| `vid1full.exe`  | Direct PC BIOS, PC-DOS 1.1 small-model `.exe` | `-target=dos1` |
+| `vid2full.exe`  | Direct PC BIOS, PC-DOS 2.0 `.exe` binary | `-target=dos2` |
 
 `-target` defines `__CPM86__`, or `__MSDOS__` as 1 or 2; objects built without
 it are shared by all formats.
+
+### Choosing a DOS program
+
+On DOS 2.0 or later, use `vid2full.exe`. On DOS 1.x there are two programs:
+`vid1tiny.com` needs less memory, `vid1full.exe` has every command and edits
+larger files. They share the same typing, movement, search, undo, yank, save
+and display code.
+
+| | `vid1tiny.com` | `vid1full.exe` |
+|---|---|---|
+| Largest file | 18,432 bytes | 42,112 bytes |
+| Help screen: `H`, `:h`, `:help` | no | yes |
+| Open or reload a file: `:e <file>`, `:e!` | no | yes |
+| Insert a file: `:r <file>` | no | yes |
+| Show or change the file name: `:f`, `:f <name>` | no | yes |
+| Save under another name: `:w <file>` | no | yes |
+| RAM of the PC-DOS 1.1 test machine | 128 KiB | 256 KiB |
+| Code and data | one shared 64 KiB segment | separate segments |
+
+In `vid1tiny.com` the help commands answer `Help omitted in tiny build; see
+README.` and the other missing commands `Unrecognized command`. It edits and
+saves only the file it was started with.
+
+Keep the two names different: PC-DOS 1.1 ignores a typed extension and starts
+the `.COM` when both names match.
+
+### Memory for the `.exe` programs on Concurrent systems
+
+Concurrent CP/M-86 and Concurrent DOS give an `.exe` only the memory its file
+header asks for. vi also needs a separate 64 KiB segment and otherwise stops
+with `Unable to reserve external yank/screen memory!`. Raise the allowance at
+the prompt before starting vi:
+
+| System | Command | Applies to | Meaning |
+|---|---|---|---|
+| Concurrent CP/M-86 3.1 | `DOSMEM=160` | `vid1full.exe` | total memory of the program, in KiB (152 is too small) |
+| Concurrent DOS 3.2 | `ADDMEM=128` | `vid1full.exe` | as on 4.1 |
+| Concurrent DOS 4.1 | `ADDMEM=128` | `vid1full.exe`, `vid2full.exe` | memory added to what the header asks for, in KiB (64 is too small for `vid1full.exe`) |
+
+DOS Plus 1.2 and PC-DOS need no command, nor does `vid1tiny.com` on any system
+it was tested on.
 
 ---
 
@@ -86,9 +127,8 @@ make cpm86test
 
 | Package | Programs |
 | ------- | -------- |
-| `vi.zip` | all six |
-| `cpmtest.img` | `vicp52.cmd`, `vicp100.cmd`, `vicpbios.cmd`, `vid1bios.com`, `vid2bios.exe` |
-| `dostest.img` | `vid1bios.com`, `vid1bios.exe`, `vid2bios.exe` |
+| `vi.zip`, `cpmtest.img` | all six |
+| `dostest.img` | `vid1tiny.com`, `vid1full.exe`, `vid2full.exe` |
 
 Both disks also hold `test.txt`. Each disk rule prints the directory of the
 image it wrote. `cpmtest.img` is stored in physical track order: convert it
@@ -115,8 +155,8 @@ git checkout) as the version shown by the `:v` command; see `gitver.h`
   reports it and exits, so a later `:w` cannot replace it with an empty file.
 - Commands that would exceed a limit are rejected before they change the
   text or the undo state; they are never applied in part.
-- The DOS 1 `.COM` (`VI_TINY`) omits the help screen, `:e`, `:e!`, `:r`, `:f`
-  and save-as: it edits the file it was started with.
+- The DOS 1 `.COM` (`VI_TINY`) also omits some commands: see
+  [Choosing a DOS program](#choosing-a-dos-program).
 - Searches wrap within the file and find overlapping matches.
 
 Memory layout, ownership rules and module boundaries are in
@@ -179,6 +219,8 @@ These time the diff/output path only, not the whole editor. VT52 on DOS
 Plus/CGA: 253 -> 174 ticks (1.45x) for half that workload; VT100 is unmeasured.
 
 ## Command Reference
+
+`vid1tiny.com` omits [some commands](#choosing-a-dos-program).
 
 ![vi help running under CP/M-86](images/help.png)
 
@@ -346,7 +388,7 @@ VT-100 cursor keys send a three-byte sequence: `ESC [` followed by a letter.
 > End and PgDn arrive as bare control codes with no ESC prefix on both
 > terminal types, as sent by the IBM-PC CP/M-86 BDOS keyboard handler.
 
-### PC BIOS (`vicpbios.cmd`, `vid1bios.com`, `vid1bios.exe`, `vid2bios.exe`)
+### PC BIOS (`vicpbios.cmd`, `vid1tiny.com`, `vid1full.exe`, `vid2full.exe`)
 
 On CP/M-86 1.x and DOS, the keyboard module reads `INT 16h` scan codes
 directly and maps them to key codes.
@@ -378,7 +420,7 @@ directly and maps them to key codes.
 - **CP/M-86 1.1**, from [tsupplis/cpm86-kernel](https://github.com/tsupplis/cpm86-kernel),
   for the `vicp52.cmd`/`vicp100.cmd`/`vicpbios.cmd` binaries
 - **PC-DOS 1.1**, from [tsupplis/pcdos11-hacking](https://github.com/tsupplis/pcdos11-hacking),
-  for the `vid1bios.com` and `vid1bios.exe` binaries
+  for the `vid1tiny.com` and `vid1full.exe` binaries
 - An emulator for testing — optional; two suitable options:
   - **PCE** CP/M-86 emulator (`cpm86`), for the CP/M-86 binaries
   - **emu2** — runs both CP/M-86 `.cmd` and DOS `.com` binaries locally,
@@ -394,20 +436,21 @@ directly and maps them to key codes.
 | `vicpbios.cmd`             | ✅ | ✅ | ✅ | ✅ | ✅ | — | — | ✅ |
 | `vicp52.cmd`               | ✅ | ✅ | ✅ | ✅ | ✅ | — | — | ✅(1) |
 | `vicp100.cmd`              | ✅ | ✅ | ✅ | ✅ | ✅ | — | — | ✅(1) |
-| `vid1bios.com`             | — | ✅(3) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅(2)|
-| `vid1bios.exe`             | — | — | ? | ? | ? | ✅ | ? | ✅(2)|
-| `vid2bios.exe`             | — | — | — | ✅  | ✅ | — | ✅ | ✅(2) |
+| `vid1tiny.com`             | — | ✅(3) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅(2)|
+| `vid1full.exe`             | — | ✅(3)(4) | ✅(4) | ✅(4) | ✅ | ✅ | ✅(5) | ✅(2)|
+| `vid2full.exe`             | — | — | — | ✅(4) | ✅ | — | ✅ | ✅(2) |
 
 1. keyboard navigation keys need to be configured
 2. 25 lines terminal needed
 3. needs [ccpm86-kernel](https://github.com/tsupplis/ccpm86-kernel) `d8c6539` or later:
    earlier kernels lose the navigation keys in INT 16h
+4. needs a larger [memory allowance](#memory-for-the-exe-programs-on-concurrent-systems)
+5. assumed from the PC-DOS 1.1 result, not run there
 
 The DOS 1 `.COM` is freshly verified on PC-DOS 1.1 with 128 KiB RAM and on
 CCP/M-86 3.1; its other kernel entries retain earlier `.COM` compatibility results.
-The DOS 1 `.EXE` is verified on PC-DOS 1.1 with 256 KiB RAM and under
-`emu2`. Other DOS-compatible kernels marked `?` have not yet been rechecked
-with the `.EXE` build.
+`vid1full.exe` is verified on PC-DOS 1.1 with 256 KiB RAM, CCP/M-86 3.1,
+CDOS 3.2, CDOS 4.1, DOS Plus 1.2 and under `emu2`.
 
 ## Keyboard waiting
 

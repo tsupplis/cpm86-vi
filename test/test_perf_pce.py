@@ -83,7 +83,7 @@ def main():
             previous = os.environ.get('TMPDIR')
             os.environ['TMPDIR'] = compiler
             try:
-                build(work, ('vid1bios.exe',), (ROOT / 'test/perfprb.c').read_text())
+                build(work, ('vid1full.exe',), (ROOT / 'test/perfprb.c').read_text())
             finally:
                 if previous is None:
                     del os.environ['TMPDIR']
@@ -96,7 +96,7 @@ def main():
             inputs.append((path, name))
         report = run_probe(work, 'dos11-perf', dos / 'ref/pcdos-1.1.img',
                            dos / 'pcdos.cfg', dos / 'ref/pceexit.com',
-                           'vid1bios.exe', 'cga', ram=256, timing=True,
+                           'vid1full.exe', 'cga', ram=256, timing=True,
                            inputs=inputs, timeout=60)
         results = parse_report(report)
         saved = run(['mtype', '-i', 'boot.img', '::SAVED.TXT'],
@@ -108,7 +108,7 @@ def main():
         'schema_version': 1,
         'source_commit': commit,
         'worktree_dirty': bool(state.stdout.strip()),
-        'profile': {'kernel': 'PC-DOS 1.1', 'program': 'vid1bios.exe',
+        'profile': {'kernel': 'PC-DOS 1.1', 'program': 'vid1full.exe',
                     'cpu': '8088', 'speed': 1, 'video': 'cga', 'ram_kib': 256,
                     'timeout_seconds': 60, 'timer': 'BIOS 18.2 Hz low-word ticks'},
         'fixtures': {name: {'bytes': len(data),

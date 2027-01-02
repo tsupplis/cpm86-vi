@@ -216,11 +216,11 @@ def main():
                                                 'reference_chars[c].ch_str')
                     assert 'vi_char_' not in renderer, renderer
                     (work / 'charref.c').write_text(REFERENCE + renderer)
-                    build(work, ('vid1bios.exe',), PROBE)
+                    build(work, ('vid1full.exe',), PROBE)
                     dos = ROOT
                     report = run_probe(work, 'characters', dos / 'ref/pcdos-1.1.img',
                                        dos / 'pcdos.cfg', dos / 'ref/pceexit.com',
-                                       'vid1bios.exe', 'cga', ram=256, timeout=60)
+                                       'vid1full.exe', 'cga', ram=256, timeout=60)
                     assert report.startswith('VI CHARACTER RENDER PASS\n'), report
                     cases = re.findall(r'^base (\d+) pattern (\d) ticks (\d+) (\d+)$',
                                        report, re.M)

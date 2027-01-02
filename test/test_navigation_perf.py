@@ -117,7 +117,7 @@ def main():
             previous = os.environ.get('TMPDIR')
             os.environ['TMPDIR'] = compiler
             try:
-                build(work, ('vid1bios.exe',), PROBE)
+                build(work, ('vid1full.exe',), PROBE)
             finally:
                 if previous is None:
                     del os.environ['TMPDIR']
@@ -126,7 +126,7 @@ def main():
         dos = ROOT
         report = run_probe(work, 'navigation', dos / 'ref/pcdos-1.1.img',
                            dos / 'pcdos.cfg', dos / 'ref/pceexit.com',
-                           'vid1bios.exe', 'cga', ram=256, timeout=60)
+                           'vid1full.exe', 'cga', ram=256, timeout=60)
         assert report.startswith('VI NAV PERF PASS\n'), report
         assert re.search(r'^cursor repeats 8 ticks \d+ \d+$', report, re.M), report
         cases = re.findall(r'^search ([01]) (\w+) repeats 2 ticks (\d+) (\d+)$',

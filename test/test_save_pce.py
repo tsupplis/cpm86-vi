@@ -9,6 +9,14 @@ import tempfile
 ROOT=Path(__file__).resolve().parents[1]
 def run(*args, **kwargs):
     return subprocess.run(args,check=True,**kwargs)
+# Files the probes do not use, removed from the private copy of each system
+# disk to make room for a probe, its startup files and its output.
+SPARE_FILES = {
+    'ccpm31': ('0:help.hlp', '0:startup.0'),
+    'cdos41': ('0:ed.cmd', '0:pip.cmd', '0:sdir.cmd'),
+}
+
+
 def main():
     dos=ROOT
     with tempfile.TemporaryDirectory(prefix='visavepce.') as directory:
@@ -42,9 +50,7 @@ def main():
                 twist = str(ROOT / 'tools/pack_floppy_order.py')
                 shutil.copyfile(ROOT / 'diskdefs',dest/'diskdefs')
                 run(twist,'untwist',image,str(dest/'logical.img'))
-                if target=='cdos41':
-                    # Free space for the probe and its output on this private copy.
-                    run('cpmrm','-f','cpm86-320','logical.img','0:vi.cmd',cwd=dest)
+                run('cpmrm','-f','cpm86-320','logical.img',*SPARE_FILES[target],cwd=dest)
                 (dest/'startup.0').write_bytes(b'SUBMIT CHECK\r\n\x1a')
                 (dest/'check.sub').write_bytes(command+b'\r\nPCEEXIT\r\n\x1a')
                 run('cpmcp','-f','cpm86-320','logical.img',str(work/'programs'/program),str(exitprog),'startup.0','check.sub','0:',cwd=dest)

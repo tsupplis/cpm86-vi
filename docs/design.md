@@ -40,9 +40,9 @@ graph TD
 | `vicp52.cmd` | CP/M VT52 | 42,112 bytes | `c86` |
 | `vicp100.cmd` | CP/M VT100/ANSI | 42,112 bytes | `c86` |
 | `vicpbios.cmd` | CP/M PC BIOS | 42,112 bytes | `c86` |
-| `vid1bios.com` | DOS 1 PC BIOS | 18,432 bytes | `d11` |
-| `vid1bios.exe` | DOS 1 PC BIOS | 42,112 bytes | `d11` |
-| `vid2bios.exe` | DOS 2 PC BIOS | 42,112 bytes | `c` |
+| `vid1tiny.com` | DOS 1 PC BIOS | 18,432 bytes | `d11` |
+| `vid1full.exe` | DOS 1 PC BIOS | 42,112 bytes | `d11` |
+| `vid2full.exe` | DOS 2 PC BIOS | 42,112 bytes | `c` |
 
 DOS 1 COM compiles dedicated C objects with `VI_TINY`.
 `VI_TINY` guards optional feature sections. Full-screen help, edit/import/rename

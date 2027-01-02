@@ -10,7 +10,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 PROGRAMS = ('vicp52.cmd', 'vicp100.cmd', 'vicpbios.cmd',
-            'vid1bios.com', 'vid1bios.exe', 'vid2bios.exe')
+            'vid1tiny.com', 'vid1full.exe', 'vid2full.exe')
 
 PROBE = r'''
 #include "editor.c"

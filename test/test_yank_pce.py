@@ -7,6 +7,8 @@ import shutil
 import subprocess
 import tempfile
 
+from test_save_pce import SPARE_FILES
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -63,9 +65,8 @@ def main():
                 twist = str(ROOT / 'tools/pack_floppy_order.py')
                 shutil.copyfile(ROOT / 'diskdefs', dest / 'diskdefs')
                 run(twist, 'untwist', boot, str(dest / 'logical.img'))
-                if target == 'cdos41':
-                    run('cpmrm', '-f', 'cpm86-320', 'logical.img',
-                        '0:vi.cmd', cwd=dest)
+                run('cpmrm', '-f', 'cpm86-320', 'logical.img',
+                    *SPARE_FILES[target], cwd=dest)
                 (dest / 'startup.0').write_bytes(b'SUBMIT CHECK\r\n\x1a')
                 (dest / 'check.sub').write_bytes(b'YANK\r\nPCEEXIT\r\n\x1a')
                 run('cpmcp', '-f', 'cpm86-320', 'logical.img',

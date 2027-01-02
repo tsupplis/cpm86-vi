@@ -14,16 +14,18 @@ def main():
     dos = ROOT
     with tempfile.TemporaryDirectory(prefix='vi-dos1-dual-') as directory:
         root = Path(directory)
-        build(root, ('vid1bios.com', 'vid1bios.exe'))
-        for extension, capacity, spare, ram in (
-                ('com', 18432, 4096, 128), ('exe', 42112, 4096, 256)):
-            check(root, dos, extension, capacity, spare, ram)
+        build(root, ('vid1tiny.com', 'vid1full.exe'))
+        for name, capacity, spare, ram in (
+                ('vid1tiny.com', 18432, 4096, 128),
+                ('vid1full.exe', 42112, 4096, 256)):
+            check(root, dos, name, capacity, spare, ram)
 
 
-def check(root, dos, extension, capacity, spare, ram):
+def check(root, dos, name, capacity, spare, ram):
+    program = root / name
+    extension = program.suffix[1:]
     work = root / extension
     work.mkdir()
-    program = root / ('vid1bios.' + extension)
     assert (program.read_bytes()[:2] == b'MZ') == (extension == 'exe')
     shutil.copyfile(dos / 'ref/pcdos-1.1.img', work / 'boot.img')
     text = (dos / 'pcdos.cfg').read_text()

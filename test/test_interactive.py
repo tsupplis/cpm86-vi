@@ -20,7 +20,7 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 BIN_DIR = Path(os.environ.get('VI_INTERACTIVE_BIN_DIR', ROOT))
 PROGRAMS = ('vicp52.cmd','vicp100.cmd','vicpbios.cmd',
-            'vid1bios.com','vid1bios.exe','vid2bios.exe')
+            'vid1tiny.com','vid1full.exe','vid2full.exe')
 
 class Machine:
     def __init__(self, directory):
@@ -223,7 +223,7 @@ def pce_case(base, program, system):
         machine.type('b:\n')
         machine.until_screen(r'^B>')
         machine.command('c 100000')
-        if system == 'cdos41' and program == 'vid2bios.exe':
+        if system == 'cdos41' and program == 'vid2full.exe':
             # Concurrent DOS limits EXE allocations per console. Allow the
             # near data/heap and the separately allocated 64 KiB yank segment.
             machine.type('addmem=128\n')
@@ -249,7 +249,7 @@ def pce_case(base, program, system):
         machine.command('key esc');machine.command('c 100000')
         if program != 'vicp100.cmd':
             assert 'jello' in machine.screen(), ('navigation',system,program,machine.screen())
-        if 'bios' in program:
+        if program not in ('vicp52.cmd', 'vicp100.cmd'):
             # These builds own the cursor. It must still be on the text after
             # more than a second idle: CP/M-86 redraws its status line every
             # second and then restores the cursor position it knows about.

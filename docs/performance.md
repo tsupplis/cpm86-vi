@@ -126,9 +126,9 @@ resident-memory savings.
 | `vicp52.cmd` | 34,816 | 33,280 | 1,536 |
 | `vicp100.cmd` | 34,816 | 33,280 | 1,536 |
 | `vicpbios.cmd` | 35,328 | 33,792 | 1,536 |
-| `vid1bios.com` | 30,428 | 28,866 | 1,562 |
-| `vid1bios.exe` | 30,942 | 29,382 | 1,560 |
-| `vid2bios.exe` | 30,214 | 28,654 | 1,560 |
+| `vid1tiny.com` | 30,428 | 28,866 | 1,562 |
+| `vid1full.exe` | 30,942 | 29,382 | 1,560 |
+| `vid2full.exe` | 30,214 | 28,654 | 1,560 |
 
 A short same-process A/B probe compares the old layout with the compact cache
 using identical renderer control flow, on the standard 8088/DOS 1.1/CGA profile.
@@ -254,9 +254,9 @@ Original P1 snapshot, retained for comparison:
 | `vicp52.cmd` | 34,816 | 26,752 | 7,728 |
 | `vicp100.cmd` | 34,816 | 26,736 | 7,760 |
 | `vicpbios.cmd` | 35,328 | 27,152 | 7,696 |
-| `vid1bios.com` | 30,342 | Combined code/data: 30,342 | Not separately encoded |
-| `vid1bios.exe` | 30,860 | 23,456 | 6,892 |
-| `vid2bios.exe` | 30,134 | 22,832 | 6,790 |
+| `vid1tiny.com` | 30,342 | Combined code/data: 30,342 | Not separately encoded |
+| `vid1full.exe` | 30,860 | 23,456 | 6,892 |
+| `vid2full.exe` | 30,134 | 22,832 | 6,790 |
 
 CMD image values are paragraph-rounded group lengths, not resident allocation
 limits. EXE values exclude the MZ header; the runner verifies the current Aztec

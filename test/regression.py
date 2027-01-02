@@ -14,7 +14,7 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 PROGRAMS = (
     'vicp52.cmd', 'vicp100.cmd', 'vicpbios.cmd',
-    'vid1bios.com', 'vid1bios.exe', 'vid2bios.exe',
+    'vid1tiny.com', 'vid1full.exe', 'vid2full.exe',
 )
 SUITES = (
     ('keys', 'test_keys.py'),
@@ -38,9 +38,9 @@ SUITES = (
     ('vt-compat', 'test_vt_pce.py', '--compat-only'),
     ('interactive-vicp52.cmd', 'test_interactive.py', 'vicp52.cmd'),
     ('interactive-vicpbios.cmd', 'test_interactive.py', 'vicpbios.cmd'),
-    ('interactive-vid1bios.com', 'test_interactive.py', 'vid1bios.com'),
-    ('interactive-vid1bios.exe', 'test_interactive.py', 'vid1bios.exe'),
-    ('interactive-vid2bios.exe', 'test_interactive.py', 'vid2bios.exe'),
+    ('interactive-vid1tiny.com', 'test_interactive.py', 'vid1tiny.com'),
+    ('interactive-vid1full.exe', 'test_interactive.py', 'vid1full.exe'),
+    ('interactive-vid2full.exe', 'test_interactive.py', 'vid2full.exe'),
     ('interactive-vicp100.cmd', 'test_interactive.py', 'vicp100.cmd'),
 
 )

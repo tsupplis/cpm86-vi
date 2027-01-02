@@ -46,7 +46,7 @@ TINY_OBJS = \
 .PHONY: all dist clean test dos11test cpm86test ccpm86test cdos41test dosplustest FORCE
 
 all: vicp52.cmd vicp100.cmd vicpbios.cmd \
-     vid1bios.com vid1bios.exe vid2bios.exe \
+     vid1tiny.com vid1full.exe vid2full.exe \
      cpmtest.img
 
 # --------------------------------------------------------------------
@@ -70,19 +70,21 @@ vicpbios.cmd: $(SHARED_OBJS) yankcpm.o cmdline.o savecp.o edit.o wincpbio.o keyc
 
 vicp52.cmd vicp100.cmd vicpbios.cmd: Makefile
 
-vid1bios.com: $(TINY_OBJS) keybios.o vidbios.o yankcopy.o yankd1c.o
+vid1tiny.com: $(TINY_OBJS) keybios.o vidbios.o yankcopy.o yankd1c.o
 	$(LD) $(DOS11_LDFLAGS) -o $@ $^
 
-vid1bios.exe: $(SHARED_OBJS) yankd11.o cmddos.o savedos.o edit.o wind1bio.o keydos.o keybios.o vidbios.o
+# The two DOS 1 programs need different base names: PC-DOS 1.1 ignores a typed
+# extension and starts the .com.
+vid1full.exe: $(SHARED_OBJS) yankd11.o cmddos.o savedos.o edit.o wind1bio.o keydos.o keybios.o vidbios.o
 	$(LD) $(DOS11_LDFLAGS) -o $@ $^
 
-vid2bios.exe: $(SHARED_OBJS) yankd20.o cmddos.o savedos.o edit.o wind2bio.o keydos.o keybios.o vidbios.o
+vid2full.exe: $(SHARED_OBJS) yankd20.o cmddos.o savedos.o edit.o wind2bio.o keydos.o keybios.o vidbios.o
 	$(LD) $(DOS20_LDFLAGS) -o $@ $^
 
 # --------------------------------------------------------------------
 # Disk Images & Distribution
 # --------------------------------------------------------------------
-CPM_DISK_FILES = vicp52.cmd vicp100.cmd vicpbios.cmd vid1bios.com vid2bios.exe test.txt
+CPM_DISK_FILES = vicp52.cmd vicp100.cmd vicpbios.cmd vid1tiny.com vid1full.exe vid2full.exe test.txt
 cpmtest.img: $(CPM_DISK_FILES) diskdefs tools/pack_floppy_320.py tools/pack_floppy_order.py ref/bootsect.bin ref/loader.bin
 	@set -e; work=$$(mktemp -d ./.media.XXXXXXXX); trap 'rm -rf "$$work"' EXIT; \
 	python3 tools/pack_floppy_320.py "$$work/logical.img" --format cpm86-320 --boot ref/bootsect.bin --loader ref/loader.bin; \
@@ -91,11 +93,11 @@ cpmtest.img: $(CPM_DISK_FILES) diskdefs tools/pack_floppy_320.py tools/pack_flop
 	python3 tools/pack_floppy_order.py twist "$$work/logical.img" "$$work/physical.img"; \
 	mv "$$work/physical.img" $@
 
-dostest.img: vid1bios.com vid1bios.exe vid2bios.exe ref/pcdos-1.1.img test.txt
+dostest.img: vid1tiny.com vid1full.exe vid2full.exe ref/pcdos-1.1.img test.txt
 	cp ref/pcdos-1.1.img dostest.img
-	mcopy -i dostest.img vid1bios.com  ::VID1BIOS.COM
-	mcopy -i dostest.img vid1bios.exe  ::VID1BIOS.EXE
-	mcopy -i dostest.img vid2bios.exe  ::VID2BIOS.EXE
+	mcopy -i dostest.img vid1tiny.com  ::VID1TINY.COM
+	mcopy -i dostest.img vid1full.exe  ::VID1FULL.EXE
+	mcopy -i dostest.img vid2full.exe  ::VID2FULL.EXE
 	mcopy -i dostest.img test.txt  ::TEST.TXT
 	mdir -i dostest.img ::
 
@@ -109,9 +111,9 @@ disks.zip: dostest.img cpmtest.img
 	zip -j "$$stage/disks.zip" "$$stage/dos.img" "$$stage/cpm86.img"; \
 	mv "$$stage/disks.zip" $@
 
-vi.zip: vicp52.cmd vicp100.cmd vicpbios.cmd vid1bios.com vid1bios.exe vid2bios.exe
+vi.zip: vicp52.cmd vicp100.cmd vicpbios.cmd vid1tiny.com vid1full.exe vid2full.exe
 	rm -f vi.zip
-	zip vi.zip vicp52.cmd vicp100.cmd vicpbios.cmd vid1bios.com vid1bios.exe vid2bios.exe
+	zip vi.zip vicp52.cmd vicp100.cmd vicpbios.cmd vid1tiny.com vid1full.exe vid2full.exe
 
 cpmtest.img dostest.img vi.zip disks.zip: Makefile
 
@@ -263,7 +265,7 @@ main.o misccmds.o: yankmem.h
 clean:
 	$(RM) cpmtest.img dostest.img *.o gitver.h \
 	vicp52.cmd vicp100.cmd vicpbios.cmd \
-	vid1bios.com vid1bios.exe vid2bios.exe \
+	vid1tiny.com vid1full.exe vid2full.exe \
 	vi.zip disks.zip
 
 # --------------------------------------------------------------------
