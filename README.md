@@ -437,7 +437,7 @@ directly and maps them to key codes.
 | `vicp52.cmd`               | ✅ | ✅ | ✅ | ✅ | ✅ | — | — | ✅(1) |
 | `vicp100.cmd`              | ✅ | ✅ | ✅ | ✅ | ✅ | — | — | ✅(1) |
 | `vid1tiny.com`             | — | ✅(3) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅(2)|
-| `vid1full.exe`             | — | ✅(3)(4) | ✅(4) | ✅(4) | ✅ | ✅ | ✅(5) | ✅(2)|
+| `vid1full.exe`             | — | ✅(3)(4) | ✅(4) | ✅(4) | ✅ | ✅ | ✅| ✅(2)|
 | `vid2full.exe`             | — | — | — | ✅(4) | ✅ | — | ✅ | ✅(2) |
 
 1. keyboard navigation keys need to be configured
@@ -445,7 +445,6 @@ directly and maps them to key codes.
 3. needs [ccpm86-kernel](https://github.com/tsupplis/ccpm86-kernel) `d8c6539` or later:
    earlier kernels lose the navigation keys in INT 16h
 4. needs a larger [memory allowance](#memory-for-the-exe-programs-on-concurrent-systems)
-5. assumed from the PC-DOS 1.1 result, not run there
 
 The DOS 1 `.COM` is freshly verified on PC-DOS 1.1 with 128 KiB RAM and on
 CCP/M-86 3.1; its other kernel entries retain earlier `.COM` compatibility results.
